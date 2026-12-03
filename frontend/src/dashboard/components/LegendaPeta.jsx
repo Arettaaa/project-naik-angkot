@@ -262,7 +262,7 @@ export default function LegendaPeta() {
 
   return (
     // dibuka sendiri oleh pengguna -> di atas panel lain (kalau layar sempit & kebetulan berhimpit); bawaan -> di bawah panel
-    <Floating className={`top-[76px] left-3 ${pilihan[halaman] ? '!z-[1060]' : '!z-[998]'} max-lg:max-w-[min(72vw,260px)] lg:top-3 lg:left-[470px] lg:w-[clamp(220px,calc(100vw-866px),300px)]`}>
+    <Floating className={`naik-legenda top-[76px] left-3 ${pilihan[halaman] ? '!z-[1060]' : '!z-[998]'} max-lg:max-w-[min(72vw,260px)] lg:top-3 lg:left-[470px] lg:w-[clamp(220px,calc(100vw-866px),300px)]`}>
       {terbuka ? (
         <section aria-label="Legenda peta" className={KARTU}>
           <Kepala halaman={halaman} onTutup={() => set(false)} />

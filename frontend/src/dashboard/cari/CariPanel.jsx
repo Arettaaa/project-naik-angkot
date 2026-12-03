@@ -8,7 +8,7 @@ import KolomTempat from '../components/KolomTempat'
 import PinPeta from './PinPeta'
 import { AKURAT_M, ambilLokasi } from './lokasi'
 import { JENIS_OPSI, normalOpsi } from './opsi'
-import { tempatSaya, useLayarBesar, useTempatSaya } from '../hooks'
+import { tempatSaya, useLayarBesar, useTandaBody, useTempatSaya } from '../hooks'
 import { jarak, menitAngkot, menitJalan, nomor, rupiah } from '../../utils/format'
 import { useDashboard } from '../context'
 import { Card, CardHeader, Floating, KodeBadge as Badge, PilWarga } from '../ui'
@@ -349,6 +349,12 @@ useEffect(() => {
     ? [asal, tujuan].map((t) => [t.lat, t.lng]).concat(normalOpsi(opsi).legs.flatMap((l) => l.garis))
     : [asal, tujuan].filter(Boolean).map((t) => [t.lat, t.lng])
 
+  const langkahTampil = Boolean(opsi && detailBuka)
+  useTandaBody('panel-kanan', langkahTampil)
+  useTandaBody('simulasi', navigasiAktif)
+  // HP: panel bawah / hasil sedang memenuhi layar -> tombol peta disembunyikan
+  useTandaBody('panel-bawah', Boolean(pin || langkahTampil || (panelCariBuka && hasil.data)))
+
   if (pin) {
     const j = pin.jenis
     const awal = pin.awal ?? (j === 'asal' ? asal : tujuan) ?? (j === 'tujuan' ? asal : tujuan)
@@ -426,7 +432,7 @@ useEffect(() => {
 
       {/* Floating Panel Kanan: Detail Langkah Perjalanan (Sebelum Navigasi) */}
       {opsi && detailBuka && !navigasiAktif && (
-        <Floating className="right-3 bottom-24 left-3 flex max-h-[50vh] flex-col lg:top-3 lg:bottom-auto lg:left-auto lg:max-h-[calc(100%-88px)] lg:w-[372px]">
+        <Floating className="naik-panel-kanan right-3 bottom-24 left-3 flex max-h-[50vh] flex-col lg:top-3 lg:bottom-auto lg:left-auto lg:max-h-[calc(100%-88px)] lg:w-[372px]">
           <DetailLangkah
             opsi={opsi}
             warna={warna}
@@ -441,7 +447,7 @@ useEffect(() => {
 
       {/* Floating Panel Kanan (Hanya di Desktop lg: saat navigasi aktif) */}
       {opsi && detailBuka && navigasiAktif && (
-                <Floating className="hidden lg:flex lg:top-24 lg:right-4 lg:w-[372px] lg:max-h-[calc(100%-172px)] lg:flex-col z-[1050]">
+                <Floating className="naik-panel-kanan hidden lg:flex lg:top-24 lg:right-4 lg:w-[372px] lg:max-h-[calc(100%-120px)] lg:flex-col z-[1050]">
           <DetailLangkah
             opsi={opsi}
             warna={warna}
@@ -457,7 +463,7 @@ useEffect(() => {
 
       {/* Tombol buka detail jika ditutup */}
       {opsi && !detailBuka && !navigasiAktif && (
-      <Floating className="bottom-24 right-3 lg:bottom-4 lg:right-[176px]">
+      <Floating className="bottom-24 left-3 lg:left-auto lg:bottom-4 lg:right-[176px]">
           <button
             onClick={() => {
               window.dispatchEvent(new Event('naik:tutup-kang-angkot'))
@@ -471,7 +477,7 @@ useEffect(() => {
         </Floating>
       )}
 
-      {!navigasiAktif && (besar || !(opsi && detailBuka)) && !(!besar && panelCariBuka && hasil.data) && (
+      {!navigasiAktif && !opsi && !(!besar && panelCariBuka && hasil.data) && (
         <Floating className="bottom-24 left-1/2 -translate-x-1/2 lg:bottom-4">
           <p className="rounded-full bg-white px-4 py-2 text-[13px] font-semibold whitespace-nowrap shadow-[0_8px_30px_rgba(21,30,44,0.14)]">
             Ketuk peta untuk memilih{' '}

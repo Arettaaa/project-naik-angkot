@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../api/naik'
 import { useDashboard } from '../dashboard/context'
+import { useTandaBody } from '../dashboard/hooks'
 import { Card, CardHeader, Floating, KodeBadge, PilWarga } from '../dashboard/ui'
 import { IconArrowRight, IconLocate, IconRotate } from '../dashboard/icons'
 import { nomor, rupiah } from '../utils/format'
@@ -97,6 +98,7 @@ export default function AiChatbot() {
   const [koordinat, setKoordinat] = useState(null)
   const [locLoading, setLocLoading] = useState(false)
   const listRef = useRef(null)
+  useTandaBody('chat', buka)
   const [daftarTerbuka, setDaftarTerbuka] = useState(false) // panel Daftar Rute terbuka -> tombol AI disembunyikan di HP
 
   useEffect(() => {
@@ -252,7 +254,7 @@ export default function AiChatbot() {
   }, [kodeAktif])
 
    return (
-    <Floating className="!z-[1100] flex flex-col items-end lg:right-3 lg:bottom-4 lg:[body[data-detail-rute]_&]:right-[396px]">
+    <Floating className="naik-chat !z-[1100] flex flex-col items-end lg:right-3 lg:bottom-4">
       {/* HP: panel jadi lembar penuh dari bawah (menutup menu bawah) + latar redup; desktop: kartu melayang */}
       {buka && (
         <div

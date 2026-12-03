@@ -14,12 +14,11 @@ export default function KontrolPeta() {
   const [saya, setSaya] = useState(null)
   const { pathname } = useLocation()
   const beranda = pathname === '/peta'
-  const sedangDetailRute = /^\/rute\/[^/]+/.test(pathname)
   useMapEvents({ locationfound: (e) => setSaya(e.latlng) })
 
   return (
     <>
-      <Floating className={`right-3 bottom-24 flex-col gap-2 ${pathname === '/rute' ? 'max-lg:!bottom-[164px]' : ''} ${sedangDetailRute ? 'max-lg:!bottom-[calc(48%+104px)]' : ''} lg:bottom-20 ${sedangDetailRute ? 'lg:right-[396px]' : 'lg:right-3'} ${beranda ? 'hidden lg:flex' : 'flex'}`}>
+      <Floating className={`naik-kontrol right-3 bottom-24 flex-col gap-2 ${pathname === '/rute' ? 'max-lg:!bottom-[164px]' : ''} lg:bottom-20 lg:right-3 ${beranda ? 'hidden lg:flex' : 'flex'}`}>
         <LegendaHp />
         <button aria-label="Perbesar" className={`${TOMBOL} hidden lg:flex`} onClick={() => map.zoomIn()}>
           <IconPlus />

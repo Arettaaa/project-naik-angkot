@@ -241,7 +241,7 @@ export default function NavigasiSimulasi({ opsi, asal, tujuan, warna, onKeluar, 
       <Marker ref={penanda} position={posAwal} icon={ikon[0] ?? ikonJalan()} zIndexOffset={1000} interactive={false} />
 
       {/* instruksi atas */}
-      <Lapisan className="fixed top-2.5 right-2.5 left-2.5 z-[1100] mx-auto max-w-lg lg:top-4">
+      <Lapisan className="naik-nav naik-nav-atas fixed top-2.5 right-2.5 left-2.5 z-[1100] mx-auto max-w-lg lg:top-4">
         <div className="flex items-center gap-3 rounded-2xl bg-[#0B3B2C] p-3 text-white shadow-[0_12px_36px_rgba(9,43,33,0.4)] sm:p-3.5">
           <span
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white"
@@ -282,13 +282,13 @@ export default function NavigasiSimulasi({ opsi, asal, tujuan, warna, onKeluar, 
       </Lapisan>
 
       {/* panel bawah: ringkasan, progres, tahapan */}
-      <Lapisan className="fixed right-2.5 bottom-2.5 left-2.5 z-[1100] mx-auto max-w-lg lg:bottom-4">
+      <Lapisan className="naik-nav fixed right-2.5 bottom-2.5 left-2.5 z-[1100] mx-auto max-w-lg lg:bottom-4">
         <div className={`flex flex-col overflow-hidden rounded-3xl bg-white shadow-[0_16px_48px_rgba(21,30,44,0.26)] ring-1 ring-black/5 ${lebar ? 'max-h-[64vh]' : ''}`}>
           <div className="px-4 pt-3 pb-3">
             <div className="flex items-center gap-3">
               <button onClick={() => setLebar((l) => !l)} className="min-w-0 flex-1 text-left">
                 <p className="flex items-baseline gap-2">
-                  <span className="font-display text-[22px] font-bold text-primary">{tiba ? 'Tiba' : `${sisaMenit} mnt`}</span>
+                  <span className="font-display text-[22px] font-bold whitespace-nowrap text-primary">{tiba ? 'Tiba' : `${sisaMenit} mnt`}</span>
                   <span className="truncate text-[12.5px] font-semibold text-dark/65">
                     {tiba ? tujuan?.nama : `${jarak(sisaM)} · tiba ±${jamTiba}`}
                   </span>

@@ -4,6 +4,7 @@ import { CircleMarker, Tooltip, useMap } from 'react-leaflet'
 import { api } from '../../api/naik'
 import useApi from '../../hooks/useApi'
 import { useDashboard } from '../context'
+import { useLayarBesar, useTandaBody } from '../hooks'
 import { Floating } from '../ui'
 import { IconChevronDown, IconRoute } from '../icons'
 import { batas, layarBesar, nomor } from '../lib'
@@ -41,11 +42,11 @@ export default function RutePanel() {
   }, [rute.data, kode])
 
   const dipilih = fitur.find((f) => f.properties.rute_id === ruteId) ?? fitur[0]
-  const detailTampil = Boolean(dipilih && detailBuka)
-  useEffect(() => {
-    document.body.toggleAttribute('data-detail-rute', detailTampil)
-    return () => document.body.removeAttribute('data-detail-rute')
-  }, [detailTampil])
+  // HP: Detail Rute disembunyikan selama Daftar Rute terbuka supaya tidak bertumpuk
+  const besar = useLayarBesar()
+  const detailTampil = Boolean(dipilih && detailBuka && (besar || !daftarBuka))
+  useTandaBody('panel-kanan', detailTampil)
+  useTandaBody('simulasi', simulasiAktif)
   const lainnya = fitur.filter((f) => f !== dipilih)
   const detail = useApi(kode ? () => api.detailTrayek(kode) : null, [kode])
   const arahDetail = detail.data?.rute.find((r) => r.rute_id === dipilih?.properties.rute_id)
@@ -137,7 +138,7 @@ export default function RutePanel() {
         )}
       </Floating>
 
-      {dipilih && detailBuka && (
+      {detailTampil && (
         <DetailRute
           fitur={dipilih}
           detail={detail}

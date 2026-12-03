@@ -165,3 +165,36 @@
     animation: none;
   }
 }
+
+/* ---- Elemen melayang saling menyingkir (penanda di <body> dipasang lewat useTandaBody) ---- */
+@media (min-width: 1024px) {
+  /* panel kanan terbuka: tombol zoom & bar simulasi pindah ke kiri panel */
+  body[data-panel-kanan] .naik-kontrol { right: 396px; }
+  body[data-panel-kanan] .naik-nav { left: 94px; right: 396px; }
+  body[data-panel-kanan] .naik-sim-rute { left: calc((100% - 314px) / 2); }
+  /* jendela chat memakai sisi kanan: yang ada di situ disembunyikan sementara */
+  body[data-chat]:not([data-simulasi]) .naik-panel-kanan,
+  body[data-chat] .naik-info,
+  body[data-chat] .naik-kontrol { display: none; }
+  body[data-simulasi] .naik-chat { display: none; }
+  body[data-simulasi] .naik-nav-atas { top: 68px; }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  /* laptop kecil: panel kanan & legenda dipersempit supaya muat berdampingan */
+  .naik-panel-kanan { width: 320px; }
+  .naik-legenda { width: 210px; }
+  body[data-panel-kanan] .naik-kontrol { right: 344px; }
+  body[data-panel-kanan] .naik-nav { right: 344px; }
+  body[data-panel-kanan] .naik-sim-rute { left: calc(50% - 125px); }
+  body[data-chat] .naik-legenda { display: none; }
+  body[data-panel-kanan] .naik-legenda { max-height: calc(100vh - 276px); overflow-y: auto; border-radius: 16px; }
+}
+body[data-simulasi] .naik-legenda,
+body[data-simulasi] .naik-kontrol { display: none !important; }
+@media (max-width: 1023px) {
+  /* Detail Rute (panel bawah) terbuka: tombol peta naik ke atasnya */
+  body[data-panel-kanan] .naik-kontrol { bottom: calc(48% + 104px) !important; }
+  body[data-panel-bawah] .naik-kontrol { display: none; }
+  /* navigasi simulasi layar penuh: menu bawah disembunyikan supaya tidak mengintip */
+  body:has(.naik-nav) [aria-label="Menu dashboard"] { display: none; }
+}

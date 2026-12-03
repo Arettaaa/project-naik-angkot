@@ -147,7 +147,7 @@ export default function BerandaPanel() {
             </Floating>
           )}
           {layers.kepadatan && !infoSembunyi && (
-            <Floating className="top-[76px] right-3 flex max-h-[calc(100%-292px)] w-[340px] flex-col">
+            <Floating className="naik-info top-[76px] right-3 flex max-h-[calc(100%-332px)] w-[320px] flex-col">
               <Card className="naik-scroll relative min-h-0 overflow-y-auto !rounded-[24px] px-5 py-4 select-none">
                 <div className="absolute top-3 right-3 z-[2] flex gap-1.5">
                   <button

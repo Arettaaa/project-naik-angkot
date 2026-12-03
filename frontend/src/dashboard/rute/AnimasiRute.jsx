@@ -238,7 +238,7 @@ function SimulasiAngkot({ lin, kode, warna, p, onTutup }) {
       <Polyline ref={jejak} positions={kosong} pathOptions={{ color: '#151E2C', weight: 7, opacity: 0.35, lineCap: 'round', lineJoin: 'round' }} interactive={false} />
       <Marker ref={penanda} position={lin.pts[0]} icon={ikon} zIndexOffset={1000} interactive={false} />
 
-      <Lapisan className="fixed bottom-24 left-1/2 z-[1001] w-[min(440px,calc(100%-24px))] -translate-x-1/2 rounded-2xl bg-white p-3.5 shadow-[0_12px_36px_rgba(21,30,44,0.22)] ring-1 ring-black/5 lg:bottom-5">
+      <Lapisan className="naik-sim-rute fixed bottom-24 left-1/2 z-[1001] w-[min(440px,calc(100%-24px))] -translate-x-1/2 rounded-2xl bg-white p-3.5 shadow-[0_12px_36px_rgba(21,30,44,0.22)] ring-1 ring-black/5 lg:bottom-5">
         <div className="flex items-center gap-2.5">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white" style={{ backgroundColor: warna }}>
             <IconBus className="h-4.5 w-4.5" />

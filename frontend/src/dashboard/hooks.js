@@ -3,6 +3,14 @@ import { useMap } from 'react-leaflet'
 import { api } from '../api/naik'
 import { TEMPAT } from '../data/tempat'
 
+// pasang penanda di <body> (data-<nama>) selama `aktif`; dipakai dashboard.css supaya elemen melayang saling menyingkir
+export function useTandaBody(nama, aktif) {
+  useEffect(() => {
+    document.body.toggleAttribute(`data-${nama}`, Boolean(aktif))
+    return () => document.body.removeAttribute(`data-${nama}`)
+  }, [nama, aktif])
+}
+
 // true jika layar desktop (≥1024px), ikut berubah saat jendela di-resize.
 export function useLayarBesar() {
   const q = '(min-width: 1024px)'

@@ -65,7 +65,7 @@ export default function DetailRute({
   }, [p.kode_trayek, p.rute_id, kategori])
 
   return (
-    <Floating className="right-3.5 bottom-24 left-3.5 flex max-h-[48%] flex-col lg:top-3 lg:bottom-auto lg:left-auto lg:max-h-[calc(100%-24px)] lg:w-[372px]">
+    <Floating className="naik-panel-kanan right-3.5 bottom-24 left-3.5 flex max-h-[48%] flex-col lg:top-3 lg:bottom-auto lg:left-auto lg:max-h-[calc(100%-88px)] lg:w-[372px]">
       <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <CardHeader title="Detail Rute" onClose={onClose} />
         <div className="naik-scroll min-h-0 flex-1 overflow-y-auto px-5 pt-3 pb-4 lg:px-6">
