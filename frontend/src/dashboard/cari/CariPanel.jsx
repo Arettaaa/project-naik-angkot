@@ -226,7 +226,7 @@ useEffect(() => {
       <CardHeader
         title="Cari Rute"
         icon={<IconSearch className="h-5 w-5" />}
-        subtitle={<span className="hidden sm:inline">Tentukan asal & tujuan, NAIK carikan angkot langsung atau 1x pindah.</span>}
+        subtitle={<span className="hidden sm:inline">Tentukan asal & tujuan, NAIK carikan angkot langsung atau pindah sampai 2x.</span>}
         onClose={() => {
           setPanelCariBuka(false)
           if (opsi && !besar) setDetailBuka(true)

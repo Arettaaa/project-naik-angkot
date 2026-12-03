@@ -63,14 +63,17 @@ export function TombolTanyaAi() {
       className="inline-flex h-12 items-center gap-2 rounded-full bg-primary px-4 text-[14px] font-semibold text-white shadow-[0_6px_20px_rgba(26,147,111,0.35)] transition active:scale-[0.97]"
     >
       <IconChat className="h-5 w-5" />
-      Tanya AI
+      Kang Angkot
     </button>
   )
 }
 
+// kode database "02AK" ditampilkan "02 lama", sama dengan bagian lain aplikasi
+const rapikanKode = (teks) => String(teks).replace(/(\d{2})\s?AK\b/g, '$1 lama')
+
 function FormatTeks({ teks }) {
   if (!teks) return null
-  const parts = String(teks).split(/(\*\*[^*]+\*\*)/g)
+  const parts = rapikanKode(teks).split(/(\*\*[^*]+\*\*)/g)
   return (
     <>
       {parts.map((part, idx) => {
@@ -280,7 +283,7 @@ export default function AiChatbot() {
             <span className="truncate font-medium text-dark/65">
               {kodeAktif ? (
                 <>
-                  Konteks: <strong className="font-semibold text-tentang-dark">{kodeAktif}</strong>
+                  Konteks: <strong className="font-semibold text-tentang-dark">{rapikanKode(kodeAktif)}</strong>
                 </>
               ) : (
                 'Semua jalur Kota Bogor'
@@ -324,7 +327,7 @@ export default function AiChatbot() {
                 return (
                   <div key={msg.id} className="flex justify-end">
                     <div className="max-w-[82%] rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-[13.5px] leading-relaxed text-white">
-                      {msg.teks}
+                      {rapikanKode(msg.teks)}
                     </div>
                   </div>
                 )
@@ -365,8 +368,8 @@ export default function AiChatbot() {
                                   />
                                   <div className="min-w-0">
                                     <div className="flex items-center gap-1.5">
-                                      <p className="truncate font-display text-[14px] font-bold text-dark">
-                                        {rek.kode_trayek}
+                                      <p className="font-display text-[14px] leading-tight font-bold text-dark">
+                                        {rapikanKode(rek.kode_trayek)}
                                       </p>
                                       <PilWarga kode={rek.kode_trayek} />
                                     </div>
@@ -465,7 +468,7 @@ export default function AiChatbot() {
                       onClick={() => kirimPesan(s)}
                       className="rounded-full border border-[#E3E8EA] bg-white px-3 py-1.5 text-left text-[12px] font-medium text-dark/75 transition hover:border-primary hover:bg-[#F6F9F9] hover:text-tentang-dark"
                     >
-                      {s}
+                      {rapikanKode(s)}
                     </button>
                   ))}
                 </div>
@@ -516,10 +519,8 @@ export default function AiChatbot() {
       >
         <IconChat className="h-5 w-5" />
         {/* HP di halaman detail rute: hanya ikon, supaya tidak menabrak tombol "Daftar Rute" */}
-        <span className={sedangBukaDetailRute ? 'lg:hidden max-lg:sr-only' : 'lg:hidden'}>Tanya AI</span>
-        <span className="hidden lg:inline">Kang Angkot</span>
+        <span className={sedangBukaDetailRute ? 'max-lg:sr-only' : ''}>Kang Angkot</span>
       </button>
     </Floating>
   )
 }
-
