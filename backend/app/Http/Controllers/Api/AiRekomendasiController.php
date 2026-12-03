@@ -50,6 +50,11 @@ class AiRekomendasiController extends Controller
         // Gabungkan hasil pencarian rute ke konteks AI
         if (!empty($routeContext)) {
             $context = array_merge($context, $routeContext);
+
+            // Rute belum jadi: jangan tampilkan tempat singgah acak
+            if ($context['status_pencarian_rute'] !== 'berhasil') {
+                $context['poi_rekomendasi'] = [];
+            }
         }
 
         // 4. Kirim data yang sudah diverifikasi ke Gemini
@@ -179,17 +184,6 @@ class AiRekomendasiController extends Controller
                 }
             }
 
-            if (empty($matchedPoi)) {
-                $matchedPoi = array_map(function ($p) {
-                    return (array) $p;
-                }, DB::select('
-                    SELECT poi_id, nama_tempat AS nama, kategori, sub_kategori, alamat
-                    FROM naik.poi
-                    ORDER BY poi_id ASC
-                    LIMIT 10
-                '));
-            }
-
             if (empty($context['trayek_terkait']) && !empty($matchedPoi[0]['poi_id'])) {
                 $nearPoiRoutes = array_map(function ($r) {
                     return (array) $r;
@@ -216,77 +210,61 @@ class AiRekomendasiController extends Controller
 
     
 /**
- * Membaca lokasi asal dan tujuan dari pertanyaan pengguna.
+ * Membaca lokasi asal dan tujuan dari pertanyaan pengguna (bahasa santai).
  */
 private function extractLocations(string $pesan): array
 {
+    $teks = mb_strtolower($pesan);
+    $teks = preg_replace('/[^\p{L}\p{N}\s]+/u', ' ', $teks);
+
+    // buang frasa tanya & kata pengisi supaya tidak ikut terbaca sebagai nama tempat
+    $teks = preg_replace('/\b(?:naik|pakai|pake|menggunakan)(?:\s+angkot)?(?:\s+(?:apa+|yang mana|mana))?\b|\bangkot\s+(?:apa+|mana)\b/u', ' ', $teks);
+    $teks = preg_replace('/\b(?:berapa|gimana|bagaimana)\b.*$/u', ' ', $teks);
+    $teks = preg_replace('/\b(?:aku|saya|gue|gua|gw|kak|kang|mau|pengen|pengin|ingin|pergi|tapi|terus|lalu|dengan|kalau|kalo|dong|donk|ya|nih|sih|deh|angkot)\b/u', ' ', $teks);
+    $teks = trim(preg_replace('/\s+/u', ' ', $teks));
+
+    $bagian = preg_split('/\b(asal|dari|menuju|tujuan(?:nya)?|ke)\b/u', $teks, -1, PREG_SPLIT_DELIM_CAPTURE);
+
     $asal = null;
     $tujuan = null;
 
-    $pesan = trim($pesan);
-
-    if (preg_match(
-        '/\bdari\s+(.+?)\s+(?:ke|menuju)\s+(.+?)(?=\s+(?:naik|pakai|menggunakan|berapa|gimana|bagaimana)\b|[?.!,]|$)/iu',
-        $pesan,
-        $m
-    )) {
-        $asal = trim($m[1]);
-        $tujuan = trim($m[2]);
-    } elseif (preg_match(
-        '/\b(?:ke|menuju)\s+(.+?)(?=\s+(?:naik|pakai|menggunakan|berapa|gimana|bagaimana)\b|[?.!,]|$)/iu',
-        $pesan,
-        $m
-    )) {
-        $tujuan = trim($m[1]);
+    for ($i = 1; $i < count($bagian); $i += 2) {
+        $nama = trim($bagian[$i + 1] ?? '');
+        if ($nama === '') {
+            continue;
+        }
+        if (in_array($bagian[$i], ['asal', 'dari'], true)) {
+            $asal ??= $nama;
+        } else {
+            $tujuan ??= $nama;
+        }
     }
 
-    return [
-        'asal' => $asal,
-        'tujuan' => $tujuan,
-    ];
+    return ['asal' => $asal, 'tujuan' => $tujuan];
 }
+
 /**
- * Mencari koordinat nama tempat dari database PostGIS.
+ * Mencari koordinat nama tempat: pakai pencarian yang sama dengan halaman Cari Rute
+ * (naik.poi + naik.gazetir, cadangan Photon / Nominatim).
  */
 private function findPoiLocation(string $nama): ?array
 {
-    $nama = trim($nama);
-
-    if (mb_strlen($nama) < 3) {
+    if (mb_strlen(trim($nama)) < 3) {
         return null;
     }
 
-    $row = DB::selectOne("
-        SELECT
-            nama_tempat AS nama,
-            alamat,
-            ST_Y(geom) AS lat,
-            ST_X(geom) AS lon
-        FROM naik.poi
-        WHERE nama_tempat ILIKE ?
-        ORDER BY
-            CASE
-                WHEN LOWER(nama_tempat) = LOWER(?) THEN 0
-                WHEN LOWER(nama_tempat) LIKE LOWER(?) THEN 1
-                ELSE 2
-            END,
-            LENGTH(nama_tempat)
-        LIMIT 1
-    ", [
-        '%' . $nama . '%',
-        $nama,
-        $nama . '%'
-    ]);
+    $hasil = app(PoiController::class)
+        ->cari(Request::create('/api/poi', 'GET', ['q' => $nama, 'limit' => 1]))
+        ->getData(true);
 
-    if (!$row) {
+    if (empty($hasil[0])) {
         return null;
     }
 
     return [
-        'nama' => $row->nama,
-        'alamat' => $row->alamat,
-        'lat' => (float) $row->lat,
-        'lon' => (float) $row->lon,
+        'nama' => $hasil[0]['nama'],
+        'lat' => (float) $hasil[0]['lat'],
+        'lon' => (float) $hasil[0]['lng'],
     ];
 }
 
@@ -296,6 +274,11 @@ private function findPoiLocation(string $nama): ?array
 private function buildRouteContext(array $input): array
 {
     $lokasi = $this->extractLocations($input['pesan']);
+
+    // Bukan pertanyaan rute (mis. "kuliner dekat Suryakencana")
+    if (!$lokasi['asal'] && !$lokasi['tujuan']) {
+        return [];
+    }
 
     // Cari koordinat asal berdasarkan nama lokasi
     $asal = $lokasi['asal']

@@ -13,7 +13,7 @@ class GeminiAiService
     public function __construct()
     {
         $this->apiKey = config('services.gemini.key');
-        $this->model = config('services.gemini.model', 'gemini-1.5-flash');
+        $this->model = config('services.gemini.model', 'gemini-3.8-flash');
     }
 
     /**
@@ -367,7 +367,16 @@ private function fallbackOfflineResponse(string $pesan, array $context): array
     } elseif ($statusRute === 'tidak_ditemukan') {
         $narasi = "Maaf, belum ditemukan kombinasi trayek yang menghubungkan kedua lokasi tersebut berdasarkan data rute yang tersedia.";
     } elseif ($statusRute === 'lokasi_belum_lengkap') {
-        $narasi = "Saya bisa membantu mencari rute angkot. Boleh informasikan lokasi asal dan tujuan perjalanan kamu?";
+        $asalDicari = $context['lokasi_asal_dicari'] ?? null;
+        $tujuanDicari = $context['lokasi_tujuan_dicari'] ?? null;
+
+        if (!$asalDicari) {
+            $narasi = "Kamu berangkat dari mana? Tulis sekalian ya, contoh: dari Stasiun Bogor ke Botani Square.";
+        } elseif (!$tujuanDicari) {
+            $narasi = "Mau ke mana? Tulis sekalian ya, contoh: dari Stasiun Bogor ke Botani Square.";
+        } else {
+            $narasi = "Lokasi \"{$asalDicari}\" atau \"{$tujuanDicari}\" belum ketemu. Coba pakai nama tempat yang lebih lengkap ya.";
+        }
     } elseif ($statusRute === 'gagal') {
         $narasi = "Maaf, mesin pencarian rute sedang mengalami kendala. Silakan coba kembali.";
     } else {
