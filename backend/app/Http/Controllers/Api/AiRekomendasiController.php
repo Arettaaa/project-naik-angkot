@@ -24,6 +24,7 @@ class AiRekomendasiController extends Controller
     
     public function __invoke(Request $request): JsonResponse
     {
+        set_time_limit(60);
         $validator = Validator::make($request->all(), [
             'pesan' => 'required|string|min:3|max:1000',
             'kode_trayek' => 'nullable|string|max:50',

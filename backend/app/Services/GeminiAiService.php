@@ -154,7 +154,7 @@ KELUARKAN JSON DENGAN STRUKTUR:
 Jika tidak ada rute atau tempat yang valid, gunakan array kosong.";
 
 try {
-            $response = Http::timeout(25)->post($url, [
+            $response = Http::timeout(8)->post($url, [
                 'systemInstruction' => [
                     'parts' => [
                         ['text' => $systemInstruction],
