@@ -103,7 +103,7 @@ export default function RutePanel() {
 
   return (
     <>
-      <Floating className={`top-3 left-3 right-3 ${kode && !daftarBuka ? 'max-lg:right-[64px]' : ''} flex max-h-[calc(55%-12px)] flex-col lg:right-auto lg:bottom-3 lg:left-[94px] lg:max-h-none lg:w-[340px]`}>
+      <Floating className={`${daftarBuka ? 'naik-daftar' : ''} top-3 left-3 right-3 ${kode && !daftarBuka ? 'max-lg:right-[64px]' : ''} flex max-h-[calc(55%-12px)] flex-col lg:right-auto lg:bottom-3 lg:left-[94px] lg:max-h-none lg:w-[340px]`}>
         {daftarBuka ? (
           <DaftarRute
             trayek={trayek}

@@ -198,3 +198,12 @@ body[data-simulasi] .naik-kontrol { display: none !important; }
   /* navigasi simulasi layar penuh: menu bawah disembunyikan supaya tidak mengintip */
   body:has(.naik-nav) [aria-label="Menu dashboard"] { display: none; }
 }
+
+/* Daftar Rute terbuka saat simulasi: bar simulasi pindah ke ruang kosong di kanan daftar */
+@media (min-width: 1024px) {
+  body:has(.naik-daftar) .naik-sim-rute { left: 446px; right: 12px; width: auto; max-width: 440px; margin-inline: auto; translate: none; }
+  body[data-panel-kanan]:has(.naik-daftar) .naik-sim-rute { right: 396px; }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  body[data-panel-kanan]:has(.naik-daftar) .naik-sim-rute { right: 344px; }
+}
