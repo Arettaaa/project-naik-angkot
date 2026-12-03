@@ -100,6 +100,12 @@ export default function AiChatbot() {
   const [daftarTerbuka, setDaftarTerbuka] = useState(false) // panel Daftar Rute terbuka -> tombol AI disembunyikan di HP
 
   useEffect(() => {
+    const tutup = () => setBuka(false)
+    window.addEventListener('naik:tutup-kang-angkot', tutup)
+    return () => window.removeEventListener('naik:tutup-kang-angkot', tutup)
+  }, [])
+
+  useEffect(() => {
     const ubah = (e) => setDaftarTerbuka(Boolean(e.detail))
     window.addEventListener('naik:daftar-rute', ubah)
     return () => window.removeEventListener('naik:daftar-rute', ubah)
@@ -245,12 +251,8 @@ export default function AiChatbot() {
     return daftar
   }, [kodeAktif])
 
-  return (
-    <Floating
-      className={`!z-[1100] flex flex-col items-end lg:bottom-4 ${
-        sedangBukaDetailRute ? 'lg:right-[396px]' : 'lg:right-3'
-      }`}
-    >
+   return (
+    <Floating className="!z-[1100] flex flex-col items-end lg:right-3 lg:bottom-4 lg:[body[data-detail-rute]_&]:right-[396px]">
       {/* HP: panel jadi lembar penuh dari bawah (menutup menu bawah) + latar redup; desktop: kartu melayang */}
       {buka && (
         <div

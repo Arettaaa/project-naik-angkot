@@ -426,7 +426,7 @@ useEffect(() => {
 
       {/* Floating Panel Kanan: Detail Langkah Perjalanan (Sebelum Navigasi) */}
       {opsi && detailBuka && !navigasiAktif && (
-        <Floating className="right-3 bottom-24 left-3 flex max-h-[50vh] flex-col lg:top-3 lg:bottom-auto lg:left-auto lg:max-h-[calc(100%-24px)] lg:w-[372px]">
+        <Floating className="right-3 bottom-24 left-3 flex max-h-[50vh] flex-col lg:top-3 lg:bottom-auto lg:left-auto lg:max-h-[calc(100%-88px)] lg:w-[372px]">
           <DetailLangkah
             opsi={opsi}
             warna={warna}
@@ -441,7 +441,7 @@ useEffect(() => {
 
       {/* Floating Panel Kanan (Hanya di Desktop lg: saat navigasi aktif) */}
       {opsi && detailBuka && navigasiAktif && (
-        <Floating className="hidden lg:flex lg:top-24 lg:right-4 lg:w-[372px] lg:max-h-[calc(100%-120px)] lg:flex-col z-[1050]">
+                <Floating className="hidden lg:flex lg:top-24 lg:right-4 lg:w-[372px] lg:max-h-[calc(100%-172px)] lg:flex-col z-[1050]">
           <DetailLangkah
             opsi={opsi}
             warna={warna}
@@ -457,9 +457,10 @@ useEffect(() => {
 
       {/* Tombol buka detail jika ditutup */}
       {opsi && !detailBuka && !navigasiAktif && (
-        <Floating className="bottom-24 right-3 lg:bottom-4 lg:right-4">
+      <Floating className="bottom-24 right-3 lg:bottom-4 lg:right-[176px]">
           <button
             onClick={() => {
+              window.dispatchEvent(new Event('naik:tutup-kang-angkot'))
               setDetailBuka(true)
               if (!besar) setPanelCariBuka(false)
             }}

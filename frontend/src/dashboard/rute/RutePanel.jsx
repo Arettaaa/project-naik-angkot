@@ -41,6 +41,11 @@ export default function RutePanel() {
   }, [rute.data, kode])
 
   const dipilih = fitur.find((f) => f.properties.rute_id === ruteId) ?? fitur[0]
+  const detailTampil = Boolean(dipilih && detailBuka)
+  useEffect(() => {
+    document.body.toggleAttribute('data-detail-rute', detailTampil)
+    return () => document.body.removeAttribute('data-detail-rute')
+  }, [detailTampil])
   const lainnya = fitur.filter((f) => f !== dipilih)
   const detail = useApi(kode ? () => api.detailTrayek(kode) : null, [kode])
   const arahDetail = detail.data?.rute.find((r) => r.rute_id === dipilih?.properties.rute_id)
@@ -181,7 +186,7 @@ export default function RutePanel() {
         </CircleMarker>
       )}
 
-      {dipilih && !simulasiAktif && <ChipRute rute={dipilih.properties} />}
+      {dipilih && !detailBuka && !simulasiAktif && <ChipRute rute={dipilih.properties} />}
 
       <LayerRuteTerpilih
         semua={!kodePenuh ? rute.data : null}
