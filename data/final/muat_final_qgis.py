@@ -1,32 +1,29 @@
-# ===== MUAT DATA FINAL NAIK v3 (artikel, 30 trayek x 2 arah) ke QGIS + PostGIS =====
-# Taruh 3 file ini di FOLDER:
-#   trayek_angkot_FINAL.geojson, kepadatan_trayek_FINAL.geojson, laporan_FINAL.csv
-# Cara pakai: Python Console > Show Editor > Open Script > Run
-
+# muat data final ke qgis dan postgis (tabel trayek_snapped dan kepadatan_trayek)
 import os
 from qgis.core import *
 from qgis.utils import iface
 import processing
 
-# ---------- CONFIG ----------
+# folder data dan nama koneksi postgis
 FOLDER     = r"D:\Kuliah\Semester 5\GIS\project_naik_angkot\data\final"
-KE_POSTGIS = True           # False kalau cuma mau lihat di QGIS
+KE_POSTGIS = True           # false kalau cuma mau lihat di qgis
 CONN_NAME  = "NAIK ANGKOT"
 SCHEMA     = "public"
 
 TRAYEK    = os.path.join(FOLDER, "trayek_angkot_FINAL.geojson")
 KEPADATAN = os.path.join(FOLDER, "kepadatan_trayek_FINAL.geojson")
+# pastikan file geojson ada
 for p in (TRAYEK, KEPADATAN):
     if not os.path.exists(p):
         raise Exception("File tidak ketemu: " + p)
 
-# ---------- bersihkan layer lama ----------
+# hapus layer lama biar ga dobel
 for nm in ("trayek_FINAL", "kepadatan_FINAL", "trayek_snapped", "kepadatan_trayek",
            "trayek_SEMUA_status", "osm_jalan", "tempat_geocode"):
     for l in QgsProject.instance().mapLayersByName(nm):
         QgsProject.instance().removeMapLayer(l.id())
 
-# ---------- layer kepadatan (hijau/kuning/merah) ----------
+# layer kepadatan: hijau rendah, kuning sedang, merah tinggi
 kep = QgsVectorLayer(KEPADATAN, "kepadatan_FINAL", "ogr")
 cats = []
 for val, col, w in [("rendah", "#2ecc71", 0.6), ("sedang", "#f1c40f", 1.0), ("tinggi", "#e74c3c", 1.6)]:
@@ -34,7 +31,7 @@ for val, col, w in [("rendah", "#2ecc71", 0.6), ("sedang", "#f1c40f", 1.0), ("ti
     cats.append(QgsRendererCategory(val, s, val))
 kep.setRenderer(QgsCategorizedSymbolRenderer("kepadatan", cats))
 
-# ---------- layer trayek (1 warna per trayek, label kode) ----------
+# layer trayek: 1 warna acak per kode trayek, label kode dan arah
 tr = QgsVectorLayer(TRAYEK, "trayek_FINAL", "ogr")
 import random
 random.seed(7)
@@ -53,13 +50,14 @@ fmt = QgsTextFormat(); fmt.setSize(8); lb.setFormat(fmt)
 tr.setLabeling(QgsVectorLayerSimpleLabeling(lb))
 tr.setLabelsEnabled(False)   # nyalakan manual kalau perlu
 
+# tampilkan di peta, layer trayek disembunyikan dulu
 QgsProject.instance().addMapLayer(kep)
 QgsProject.instance().addMapLayer(tr)
 QgsProject.instance().layerTreeRoot().findLayer(tr.id()).setItemVisibilityChecked(False)
 iface.setActiveLayer(kep)
 iface.zoomToActiveLayer()
 
-# ---------- ringkasan ----------
+# ringkasan jumlah rute dan panjang per kelas kepadatan
 from collections import Counter
 v = Counter(f["validasi"] for f in tr.getFeatures())
 print(f"Trayek: {tr.featureCount()} rute, {len(kodes)} kode | validasi: {dict(v)}")
@@ -68,14 +66,14 @@ for f in kep.getFeatures():
     km[f["kepadatan"]] += f["panjang_m"]
 print("Kepadatan:", {k: f"{km[k]/1000:.1f} km" for k in ("rendah", "sedang", "tinggi")})
 
-# ---------- cek: harus data v3 ----------
+# cek ini data final yang benar (60 rute dari sk)
 n_artikel = sum(1 for f in tr.getFeatures() if "artikel" in str(f["sumber"]))
 n_lama = sum(1 for f in tr.getFeatures() if str(f["kode_trayek"]).endswith("AK"))
 print(f"Rute dari artikel/SK: {n_artikel} (harus 60) + trayek lama di luar SK: {n_lama} (kode berakhiran AK)")
 if v.get("OK") != tr.featureCount() or n_artikel != 60:
     raise Exception("Ini BUKAN data v3! Extract ulang NAIK_FINAL_v3.zip ke " + FOLDER)
 
-# ---------- opsional: PostGIS ----------
+# kirim kedua layer ke postgis (schema public), ditimpa kalau sudah ada
 if KE_POSTGIS:
     alg = ("native:importintopostgis"
            if QgsApplication.processingRegistry().algorithmById("native:importintopostgis")

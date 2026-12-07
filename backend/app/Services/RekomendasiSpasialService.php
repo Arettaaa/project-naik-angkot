@@ -6,9 +6,7 @@ use Illuminate\Support\Facades\DB;
 
 class RekomendasiSpasialService
 {
-    /**
-     * Normalisasi format kode trayek (contoh: "08" -> "Trayek 08").
-     */
+    // rapikan kode trayek, contoh "08" jadi "Trayek 08"
     public function formatKodeTrayek(string $kode): string
     {
         $kode = trim(urldecode($kode));
@@ -24,9 +22,7 @@ class RekomendasiSpasialService
         return $kode;
     }
 
-    /**
-     * Cari entitas trayek dari database berdasarkan kode.
-     */
+    // cari trayek di database berdasarkan kode
     public function findTrayek(string $kode): ?object
     {
         $normalized = $this->formatKodeTrayek($kode);
@@ -39,14 +35,11 @@ class RekomendasiSpasialService
         ", [$normalized]);
     }
 
-    /**
-     * Ambil POI di sepanjang koridor spasial rute trayek berdasarkan buffer radius.
-     *
-     * @return array<int, array<string, mixed>>
-     */
+    // ambil poi di sepanjang jalur trayek, dalam radius (meter) dari garis rutenya
     public function getKoridorPoi(string $kodeTrayek, int $radiusM = 300, ?string $kategori = null, int $limit = 30, ?int $ruteId = null): array
     {
         $kode = $this->formatKodeTrayek($kodeTrayek);
+        // radius dibatasi 50 sampai 1000 m, limit 1 sampai 100
         $radiusM = min(max($radiusM, 50), 1000);
         $limit = min(max($limit, 1), 100);
 
@@ -77,6 +70,7 @@ class RekomendasiSpasialService
             LIMIT ?
         ";
 
+        // urutan isi harus sama kayak tanda tanya (?) di sql, ruteId dan kategori dua kali karena dipakai buat cek null
         $rows = DB::select($sql, [$radiusM, $kode, $ruteId, $ruteId, $kategori, $kategori, $limit]);
 
         return array_map(function ($row) {
@@ -96,13 +90,10 @@ class RekomendasiSpasialService
         }, $rows);
     }
 
-    /**
-     * Ambil POI terdekat dari titik koordinat tertentu.
-     *
-     * @return array<int, array<string, mixed>>
-     */
+    // ambil poi terdekat dari satu titik koordinat
     public function getNearestPoi(float $lat, float $lon, int $radiusM = 500, int $limit = 10): array
     {
+        // radius dibatasi 50 sampai 2000 m, limit 1 sampai 50
         $radiusM = min(max($radiusM, 50), 2000);
         $limit = min(max($limit, 1), 50);
 
@@ -120,6 +111,7 @@ class RekomendasiSpasialService
             LIMIT ?
         ";
 
+        // postgis nerima (lon, lat), jadi urutannya dibalik dari parameter fungsi
         $rows = DB::select($sql, [$lon, $lat, $lon, $lat, $radiusM, $limit]);
 
         return array_map(function ($row) {

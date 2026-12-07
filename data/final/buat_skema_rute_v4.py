@@ -1,17 +1,4 @@
-# ===== BUAT SKEMA RUTE DI POSTGIS (sesuai rancangan database NAIK) - PyQGIS =====
-# Syarat: import_to_postgis.py sudah dijalankan (tabel public.trayek_snapped & public.kepadatan_trayek ada).
-# Cara pakai: Python Console > Show Editor > Open Script > Run
-#
-# Semua tabel dibuat di schema "naik" (biar nggak tabrakan dengan tabel/migrasi Laravel di public):
-#   sumber_data, rute, rute_geometri, ruas_jalan, rute_ruas_jalan, hasil_kepadatan,
-#   titik_transfer, tarif_rute (kosong, diisi manual) + 2 view (v_rute_peta, v_ruas_kepadatan)
-# Script ini aman dijalankan ulang: tabel turunan dibangun ulang, sumber_data & tarif_rute TIDAK dihapus.
-#
-# Penyesuaian dari rancangan di dokumen:
-#   - rute = 1 baris per (kode_trayek, arah), jadi ada kolom arah (urutan ruas beda tiap arah)
-#   - tipe YEAR nggak ada di PostgreSQL -> SMALLINT
-#   - tarif_rute dikaitkan ke kode_trayek (tarif flat per trayek), bukan rute_id
-
+# bikin skema rute di postgis lewat pyqgis, aman dijalankan ulang
 from qgis.core import *
 
 CONN_NAME = "NAIK ANGKOT"
@@ -19,7 +6,7 @@ LOVELY_URL = "https://lovelybogor.com/blog/2025/11/04/rute-angkot-kota-bogor/"
 NAMA_BLOG  = "Daftar Trayek Angkot Kota Bogor 2025 (teks identik di Lovely Bogor, lapakfjbku.com, liburmulu.com)"
 
 STATEMENTS = [
-# ---------- schema & tabel permanen ----------
+# schema naik + tabel permanen (sumber_data, tarif_rute), ga ikut dihapus
 "CREATE SCHEMA IF NOT EXISTS naik",
 
 """CREATE TABLE IF NOT EXISTS naik.sumber_data (
@@ -61,9 +48,10 @@ WHERE url_sumber = '{LOVELY_URL}'""",
 WHERE a.kode_trayek = b.kode_trayek AND a.tarif_id > b.tarif_id""",
 "CREATE UNIQUE INDEX IF NOT EXISTS uq_tarif_kode ON naik.tarif_rute (kode_trayek)",
 
-# ---------- bangun ulang tabel turunan ----------
+# tabel turunan dibangun ulang tiap script jalan
 "DROP TABLE IF EXISTS naik.titik_transfer, naik.hasil_kepadatan, naik.rute_ruas_jalan, naik.rute_geometri, naik.ruas_jalan, naik.rute CASCADE",
 
+# tabel rute: 1 baris per trayek per arah, diisi dari trayek_snapped
 """CREATE TABLE naik.rute (
   rute_id           SERIAL PRIMARY KEY,
   kode_trayek       VARCHAR(20)  NOT NULL,
@@ -88,6 +76,7 @@ SELECT t.kode_trayek, t.arah, t.nama_trayek,
             ELSE (SELECT sumber_id FROM naik.sumber_data WHERE url_sumber = '{LOVELY_URL}') END
 FROM public.trayek_snapped t""",
 
+# garis tiap rute
 """CREATE TABLE naik.rute_geometri (
   geometri_id SERIAL PRIMARY KEY,
   rute_id     INT NOT NULL REFERENCES naik.rute(rute_id) ON DELETE CASCADE,
@@ -107,6 +96,7 @@ JOIN naik.rute r ON r.kode_trayek = t.kode_trayek AND r.arah = t.arah""",
 
 "CREATE INDEX idx_rute_geometri_geom ON naik.rute_geometri USING GIST (geom)",
 
+# ruas jalan dari data osm
 """CREATE TABLE naik.ruas_jalan (
   ruas_id     SERIAL PRIMARY KEY,
   osm_id      BIGINT,
@@ -126,10 +116,10 @@ WHERE GeometryType(d.geom) = 'LINESTRING'""",
 
 "CREATE INDEX idx_ruas_jalan_geom ON naik.ruas_jalan USING GIST (geom)",
 
-# ---------- urutan ruas per rute ----------
 "DROP TABLE IF EXISTS naik._rg",
 "DROP TABLE IF EXISTS naik._rj",
 
+# dipindah ke utm 48s (32748) biar satuannya meter, rute di-buffer 5 m
 """CREATE TABLE naik._rg AS
 SELECT g.rute_id,
        ST_Transform(CASE WHEN GeometryType(ST_LineMerge(g.geom)) = 'LINESTRING'
@@ -152,6 +142,7 @@ FROM naik.ruas_jalan""",
   UNIQUE (rute_id, ruas_id)
 )""",
 
+# ruas dianggap dilewati rute kalau minimal 80% panjangnya masuk buffer
 """INSERT INTO naik.rute_ruas_jalan (rute_id, ruas_id, urutan)
 SELECT rute_id, ruas_id, ROW_NUMBER() OVER (PARTITION BY rute_id ORDER BY pos, ruas_id)
 FROM (
@@ -167,7 +158,6 @@ FROM (
 "DROP TABLE naik._rg",
 "DROP TABLE naik._rj",
 
-# ---------- hasil kepadatan ----------
 """CREATE TABLE naik.hasil_kepadatan (
   kepadatan_id      SERIAL PRIMARY KEY,
   ruas_id           INT NOT NULL REFERENCES naik.ruas_jalan(ruas_id) ON DELETE CASCADE,
@@ -177,6 +167,7 @@ FROM (
   tanggal_analisis  DATE
 )""",
 
+# kepadatan = jumlah trayek berbeda: 1 rendah, 2-3 sedang, 4+ tinggi
 """INSERT INTO naik.hasil_kepadatan (ruas_id, jumlah_rute, tingkat_kepadatan, tahun_analisis, tanggal_analisis)
 SELECT rr.ruas_id, COUNT(DISTINCT r.kode_trayek),
        CASE WHEN COUNT(DISTINCT r.kode_trayek) <= 1 THEN 'Rendah'
@@ -189,7 +180,7 @@ GROUP BY rr.ruas_id""",
 
 "CREATE INDEX idx_hasil_kepadatan_ruas ON naik.hasil_kepadatan (ruas_id)",
 
-# ---------- titik transfer antar trayek ----------
+# titik transfer = irisan buffer 15 m tiap pasangan trayek
 """CREATE TABLE naik.titik_transfer AS
 WITH k AS (
   SELECT r.kode_trayek,
@@ -210,11 +201,12 @@ WHERE GeometryType(zona) = 'POLYGON'""",
 "ALTER TABLE naik.titik_transfer ADD PRIMARY KEY (transfer_id)",
 "CREATE INDEX idx_titik_transfer_geom ON naik.titik_transfer USING GIST (geom)",
 
-# ---------- nama tampil untuk ruas tanpa nama (nama_jalan asli OSM tidak diubah) ----------
+# nama_tampil: pakai nama osm kalau ada
 "ALTER TABLE naik.ruas_jalan ADD COLUMN nama_tampil TEXT, ADD COLUMN sumber_nama TEXT",
 """UPDATE naik.ruas_jalan SET
    nama_tampil = CASE WHEN nama_jalan IS NULL OR nama_jalan = '(tanpa nama)' THEN NULL ELSE nama_jalan END,
    sumber_nama = CASE WHEN nama_jalan IS NULL OR nama_jalan = '(tanpa nama)' THEN NULL ELSE 'OSM' END""",
+# isi nama ruas yang kosong dari ruas bernama yang nyambung (blok sama diulang 3x)
 """WITH w AS (
   SELECT osm_id, ST_Union(geom) AS g FROM naik.ruas_jalan WHERE nama_tampil IS NULL GROUP BY osm_id
 ), cand AS (
@@ -251,6 +243,7 @@ FROM best b WHERE r.osm_id = b.osm_id AND r.nama_tampil IS NULL""",
 )
 UPDATE naik.ruas_jalan r SET nama_tampil = b.nama_tampil, sumber_nama = 'perkiraan: tersambung ke jalan bernama'
 FROM best b WHERE r.osm_id = b.osm_id AND r.nama_tampil IS NULL""",
+# masih kosong: "sekitar <jalan terdekat>" kalau ada dalam 50 m
 """UPDATE naik.ruas_jalan r SET
    nama_tampil = 'Sekitar ' || (
      SELECT j.nama_tampil FROM naik.ruas_jalan j
@@ -260,6 +253,7 @@ FROM best b WHERE r.osm_id = b.osm_id AND r.nama_tampil IS NULL""",
 WHERE r.nama_tampil IS NULL
   AND EXISTS (SELECT 1 FROM naik.ruas_jalan j
               WHERE j.sumber_nama = 'OSM' AND ST_DWithin(j.geom::geography, r.geom::geography, 50))""",
+# sisanya dinamai dari jenis jalan osm
 """UPDATE naik.ruas_jalan SET
    nama_tampil = CASE
      WHEN kelas_jalan LIKE '%_link' THEN 'Jalan penghubung simpang'
@@ -269,7 +263,7 @@ WHERE r.nama_tampil IS NULL
    sumber_nama = 'perkiraan: jenis jalan OSM'
 WHERE nama_tampil IS NULL""",
 
-# ---------- rapikan nama trayek & label arah (buat tampilan) ----------
+# rapikan label arah dan nama trayek buat tampilan
 """UPDATE naik.rute SET
    arah = 'ke ' || tujuan
 WHERE arah IN ('Berangkat', 'Pulang')""",
@@ -293,7 +287,7 @@ FROM (
 ) x
 WHERE r.kode_trayek = x.kode_trayek""",
 
-# ---------- tarif: trayek baru (mis. trayek lama AK) ikut tarif flat yang paling umum ----------
+# trayek yang belum punya tarif diisi tarif umum
 """INSERT INTO naik.tarif_rute (kode_trayek, tarif, keterangan)
 SELECT DISTINCT r.kode_trayek,
        COALESCE((SELECT tarif FROM naik.tarif_rute WHERE tarif IS NOT NULL
@@ -302,7 +296,7 @@ SELECT DISTINCT r.kode_trayek,
 FROM naik.rute r
 ON CONFLICT (kode_trayek) DO NOTHING""",
 
-# ---------- view buat backend / peta ----------
+# view buat peta dan backend
 """CREATE OR REPLACE VIEW naik.v_rute_peta AS
 SELECT r.rute_id, r.kode_trayek, r.arah, r.nama_trayek, r.asal, r.tujuan, r.lintasan,
        '#' || substr(md5(r.kode_trayek), 1, 6) AS warna,
@@ -319,10 +313,11 @@ SELECT j.ruas_id, j.nama_tampil AS nama_jalan, j.nama_jalan AS nama_osm, j.sumbe
        j.geom
 FROM naik.ruas_jalan j JOIN naik.hasil_kepadatan h ON h.ruas_id = j.ruas_id""",
 
-# cache rute milik backend (/api/rekomendasi) dibuang supaya dibuat ulang dari data terbaru
+# buang cache rute backend biar dibuat ulang dari data terbaru
 "DROP MATERIALIZED VIEW IF EXISTS naik.mv_transfer_rute, naik.mv_rute_garis CASCADE",
 ]
 
+# cek hasil
 CHECKS = [
     ("rute (kode+arah)",      "SELECT COUNT(*) FROM naik.rute"),
     ("rute_geometri",         "SELECT COUNT(*) FROM naik.rute_geometri"),
@@ -333,6 +328,7 @@ CHECKS = [
     ("pasangan trayek transfer", "SELECT COUNT(*) FROM (SELECT DISTINCT trayek_a, trayek_b FROM naik.titik_transfer) x"),
 ]
 
+# jalanin statement satu-satu
 md = QgsProviderRegistry.instance().providerMetadata("postgres")
 conn = md.connections()[CONN_NAME]
 

@@ -8,27 +8,27 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/**
- * API data NAIK (Navigasi Angkot) — baca langsung dari schema PostGIS "naik".
- * Semua koordinat EPSG:4326 (lon, lat). GeoJSON dibangun di PostgreSQL biar cepat.
- */
+// api data naik (navigasi angkot), baca langsung dari schema postgis "naik"
+// semua koordinat EPSG:4326 (lon, lat), geojson dibangun di postgresql biar cepat
 class TrayekController extends Controller
 {
-    /** Ekspresi garis tunggal dari MultiLineString (dipakai ST_LineLocatePoint). */
-    /** Tarif flat yang paling banyak dipakai di naik.tarif_rute (default Rp5.000) untuk trayek yang belum diisi. */
+    // tarif flat paling umum di naik.tarif_rute (default 5000), buat trayek yang belum diisi tarifnya
     private const TARIF_UMUM = "SELECT COALESCE((SELECT tarif FROM naik.tarif_rute WHERE tarif IS NOT NULL
                                  GROUP BY tarif ORDER BY COUNT(*) DESC, tarif LIMIT 1), 5000) AS tarif";
 
+    // garis tunggal dari MultiLineString (dipakai ST_LineLocatePoint)
     private const LINE = "CASE WHEN GeometryType(ST_LineMerge(g.geom)) = 'LINESTRING'
                                THEN ST_LineMerge(g.geom) ELSE ST_GeometryN(ST_LineMerge(g.geom), 1) END";
 
-    /** "08" / "8" / "Trayek 08" / "07A" -> "Trayek 08" / "Trayek 07A" */
+    // "08" / "8" / "Trayek 08" / "07A" jadi "Trayek 08" / "Trayek 07A"
     private function kode(string $k): string
     {
         $k = trim(urldecode($k));
+        // kalau udah ada kata trayek, tinggal dirapikan
         if (stripos($k, 'trayek') === 0) {
             return 'Trayek ' . trim(substr($k, 6));
         }
+        // angka doang (8, 08, 7a) dijadiin 2 digit + huruf besar
         if (preg_match('/^0*(\d+)([A-Za-z]*)$/', $k, $m)) {
             return 'Trayek ' . str_pad($m[1], 2, '0', STR_PAD_LEFT) . strtoupper($m[2]);
         }
@@ -40,7 +40,7 @@ class TrayekController extends Controller
         return response()->json(json_decode($json ?? '{"type":"FeatureCollection","features":[]}'));
     }
 
-    /** Gabung ruas berurutan bernama sama; buang potongan jalan samping yang pendek (< 40 m). */
+    // gabung ruas berurutan yang namanya sama, buang potongan jalan samping yang pendek (< 40 m)
     private function urutanJalan(array $ruas): array
     {
         $grup = [];
@@ -64,10 +64,8 @@ class TrayekController extends Controller
         return $out;
     }
 
-    /**
-     * Titik tiap jalan yang dilewati rute (urut): nama jalan + koordinat tengah jalan itu.
-     * Ruas berurutan bernama sama digabung; potongan < 40 m dibuang (sama seperti urutanJalan).
-     */
+    // titik tiap jalan yang dilewati rute (urut): nama jalan + koordinat tengah jalan itu
+    // logikanya sama kayak urutanJalan, cuma ditambah lat/lng
     private function titikJalan(int $ruteId): array
     {
         try {
@@ -105,7 +103,7 @@ class TrayekController extends Controller
         }
     }
 
-    /** GET /api/trayek — daftar trayek (buat dropdown filter & legenda). */
+    // GET /api/trayek, daftar trayek buat dropdown filter dan legenda
     public function trayek(): JsonResponse
     {
         $rows = DB::select("
@@ -126,7 +124,7 @@ class TrayekController extends Controller
         return response()->json($rows);
     }
 
-    /** GET /api/rute?kode=08 — semua rute (GeoJSON), opsional filter kode trayek. */
+    // GET /api/rute?kode=08, semua rute (geojson), filter kode trayek boleh kosong
     public function rute(Request $req): JsonResponse
     {
         $kode = $req->filled('kode') ? $this->kode($req->query('kode')) : null;
@@ -146,13 +144,13 @@ class TrayekController extends Controller
         return $this->geojson($row->fc);
     }
 
-    /** GET /api/trayek/{kode} — detail satu trayek: arah, lintasan, urutan jalan, tarif. */
+    // GET /api/trayek/{kode}, detail satu trayek: arah, lintasan, urutan jalan, tarif
     public function detail(string $kode): JsonResponse
     {
         $input = trim(urldecode($kode));
         $kodeTrayek = $this->kode($input);
 
-        // Cari dengan beberapa variasi kode: persis input, hasil format kode(), atau tanpa prefix
+        // cari pakai beberapa variasi kode: persis input, hasil kode(), atau tanpa kata trayek
         $rute = DB::select("
             SELECT r.rute_id, r.arah, r.nama_trayek, r.asal, r.tujuan, r.lintasan,
                    g.panjang_m, s.nama_sumber AS sumber
@@ -183,8 +181,10 @@ class TrayekController extends Controller
         $kodeDb = $rute[0]->kode_trayek ?? $kodeTrayek;
         $tarif = DB::selectOne("SELECT tarif, keterangan FROM naik.tarif_rute WHERE kode_trayek = ? OR kode_trayek = ?", [$kodeDb, $input]);
         if (!$tarif || $tarif->tarif === null) {
-            $tarif = (object) ['tarif' => DB::selectOne(self::TARIF_UMUM)->tarif,
-                               'keterangan' => $tarif->keterangan ?? 'Tarif umum angkot Kota Bogor'];
+            $tarif = (object) [
+                'tarif' => DB::selectOne(self::TARIF_UMUM)->tarif,
+                'keterangan' => $tarif->keterangan ?? 'Tarif umum angkot Kota Bogor'
+            ];
         }
         return response()->json([
             'kode_trayek' => $kodeDb,
@@ -195,9 +195,11 @@ class TrayekController extends Controller
         ]);
     }
 
-    /** GET /api/kepadatan?tingkat=Tinggi&bbox=minLon,minLat,maxLon,maxLat — ruas + kelas kepadatan (GeoJSON). */
+    // GET /api/kepadatan?tingkat=Tinggi&bbox=minLon,minLat,maxLon,maxLat
+    // ruas jalan + kelas kepadatannya (geojson)
     public function kepadatan(Request $req): JsonResponse
     {
+        // filter tingkat (rendah/sedang/tinggi) dan bbox, dua-duanya boleh kosong
         $tingkat = $req->filled('tingkat') ? ucfirst(strtolower($req->query('tingkat'))) : null;
         $bbox = null;
         if ($req->filled('bbox')) {
@@ -207,7 +209,8 @@ class TrayekController extends Controller
             }
             $bbox = $b;
         }
-        $row = DB::selectOne("
+        $row = DB::selectOne(
+            "
             SELECT json_build_object('type', 'FeatureCollection', 'features', COALESCE(json_agg(json_build_object(
                      'type', 'Feature',
                      'geometry', ST_AsGeoJSON(k.geom, 6)::json,
@@ -219,17 +222,20 @@ class TrayekController extends Controller
             FROM naik.v_ruas_kepadatan k
             WHERE (?::text IS NULL OR k.tingkat_kepadatan = ?)
               AND (?::float8 IS NULL OR k.geom && ST_MakeEnvelope(?, ?, ?, ?, 4326))",
-            [$tingkat, $tingkat, $bbox[0] ?? null, $bbox[0] ?? null, $bbox[1] ?? null, $bbox[2] ?? null, $bbox[3] ?? null]);
+            [$tingkat, $tingkat, $bbox[0] ?? null, $bbox[0] ?? null, $bbox[1] ?? null, $bbox[2] ?? null, $bbox[3] ?? null]
+        );
         return $this->geojson($row->fc);
     }
 
-    /** GET /api/kepadatan/ringkasan — total km per kelas + jalan paling padat. */
+    // GET /api/kepadatan/ringkasan, total km per kelas + jalan paling padat
     public function ringkasan(): JsonResponse
     {
+        // total km per kelas kepadatan
         $kelas = DB::select("
             SELECT tingkat_kepadatan AS tingkat, COUNT(*) AS ruas, ROUND(SUM(panjang_m) / 1000.0, 2) AS km
             FROM naik.v_ruas_kepadatan GROUP BY 1
             ORDER BY CASE tingkat_kepadatan WHEN 'Tinggi' THEN 1 WHEN 'Sedang' THEN 2 ELSE 3 END");
+        // 10 jalan paling padat (nama jalan generik dibuang)
         $top = DB::select("
             SELECT nama_jalan, MAX(jumlah_rute) AS maks_trayek,
                    ROUND(SUM(panjang_m) FILTER (WHERE jumlah_rute >= 2) / 1000.0, 2) AS km_overlap
@@ -242,13 +248,9 @@ class TrayekController extends Controller
         return response()->json(['kelas' => $kelas, 'jalan_terpadat' => $top]);
     }
 
-    /**
-     * Garis rute siap hitung (UTM 48S, meter) + posisi titik transfer di tiap rute.
-     * Dibuat sekali sebagai materialized view; ikut terhapus otomatis saat buat_skema_rute_v4.py
-     * membangun ulang naik.rute / naik.titik_transfer (DROP ... CASCADE), lalu dibuat lagi di request berikutnya.
-     * View cuma menyimpan geometri: arah & nama trayek selalu diambil langsung dari naik.rute, jadi label
-     * tidak pernah basi. Kalau jumlah rute / titik transfer berubah, view di-refresh otomatis.
-     */
+    // siapin garis rute (UTM 48S, meter) + posisi titik transfer di tiap rute, dalam bentuk materialized view
+    // dibuat sekali, kalau jumlah rute / titik transfer berubah view di-refresh otomatis
+    // view ikut kehapus kalau buat_skema_rute_v4.py bangun ulang tabel, nanti dibuat lagi di request berikutnya
     private function siapkanGarisRute(): void
     {
         $line = self::LINE;
@@ -302,21 +304,16 @@ class TrayekController extends Controller
         }
     }
 
-    /**
-     * GET /api/rekomendasi?asal=-6.59,106.79&tujuan=-6.57,106.81[&radius=800]
-     * Rute langsung (1 angkot) dan 1x pindah (2 angkot), diurutkan dari perkiraan waktu tempuh tercepat.
-     * Jarak jalan kaki otomatis: semua jalur sampai `radius` (default 800 m) dipertimbangkan, tapi
-     * jalan kaki dihitung lambat (75 m/menit) sehingga jalur yang dekat tetap menang.
-     */
-    /**
-     * Rekomendasi rute: Dijkstra + Yen pada graf trayek (lihat App\Services\PencariRuteDijkstra).
-     * Maksimal 3 angkot. ?metode=lama memakai pencarian lama (langsung + 1x pindah) sebagai pembanding.
-     */
+    // GET /api/rekomendasi?asal=-6.59,106.79&tujuan=-6.57,106.81[&radius=800]
+    // rekomendasi rute pakai dijkstra + yen di graf trayek (lihat PencariRuteDijkstra), maksimal 3 angkot
+    // radius = jarak jalan kaki maksimal ke jalur, default 800 m
+    // ?metode=lama pakai pencarian lama (langsung + 1x pindah) sebagai pembanding
     public function rekomendasi(Request $req): JsonResponse
     {
         if ($req->query('metode') === 'lama') {
             return $this->rekomendasiLama($req);
         }
+        // ubah "lat,lon" jadi [lat, lon], null kalau formatnya salah
         $parse = function (?string $s) {
             $p = array_map('trim', explode(',', (string) $s));
             return (count($p) === 2 && is_numeric($p[0]) && is_numeric($p[1])) ? [(float) $p[0], (float) $p[1]] : null;
@@ -326,13 +323,15 @@ class TrayekController extends Controller
         if (!$a || !$b) {
             return response()->json(['message' => 'Format: asal=lat,lon&tujuan=lat,lon'], 422);
         }
+        // radius jalan kaki: default 800 m, dibatasi 100 sampai 1500
         $rad = min(max((float) $req->query('radius', 800), 100), 1500);
         $this->siapkanGarisRute();
         $t0 = microtime(true);
 
+        // bikin graf (titik transfer + asal + tujuan), terus cari rutenya
         $g = new PencariRuteDijkstra($a, $b, $rad);
         $g->bangun();
-        // Yen dua tahap: alternatif sampai 2 angkot dulu, lalu yang 3 angkot (supaya opsi 2 angkot yang
+        // yen dua tahap: alternatif sampai 2 angkot dulu, lalu yang 3 angkot (supaya opsi 2 angkot yang
         // lebih murah tidak tergeser oleh rute 3 angkot yang hanya sedikit lebih cepat)
         $g->maksAngkot = 2;
         $hasilYen = $g->yen(12);
@@ -342,14 +341,15 @@ class TrayekController extends Controller
                 $hasilYen[] = $p;
             }
         }
-        // satu Dijkstra lagi dengan bobot waktu asli: opsi paling cepat walau jalan kakinya jauh
+        // satu dijkstra lagi dengan bobot waktu asli: opsi paling cepat walau jalan kakinya jauh
         $g->bobot = 'menit';
         $cepat = $g->dijkstra('O');
         $g->bobot = 'w';
         if ($cepat) {
-            $hasilYen[] = ['biaya' => array_sum(array_map(fn ($id) => $g->sisi($id)['w'], $cepat[1])), 'sisi' => $cepat[1]];
+            $hasilYen[] = ['biaya' => array_sum(array_map(fn($id) => $g->sisi($id)['w'], $cepat[1])), 'sisi' => $cepat[1]];
         }
-        usort($hasilYen, fn ($x, $y) => $x['biaya'] <=> $y['biaya']);
+        // urutin dari biaya paling kecil
+        usort($hasilYen, fn($x, $y) => $x['biaya'] <=> $y['biaya']);
 
         // waktu angkot langsung per rute: rute pindah yang angkot terakhirnya rute ini hanya dipakai kalau
         // memang lebih cepat (mis. naik angkot lain dulu supaya jalan kaki ke rute itu lebih dekat)
@@ -362,7 +362,7 @@ class TrayekController extends Controller
         $opsi = [];
         $urutanKode = [];
         foreach ($hasilYen as $p) {
-            $leg = array_map(fn ($id) => $g->sisi($id), $p['sisi']);
+            $leg = array_map(fn($id) => $g->sisi($id), $p['sisi']);
             $kode = array_column($leg, 'kode');
             $kunci = implode('>', $kode);
             if (isset($urutanKode[$kunci]) || count(array_unique($kode)) < count($kode)) {
@@ -380,25 +380,29 @@ class TrayekController extends Controller
         foreach ($opsi as $o) {
             $grup[count($o['leg'])][] = $o;
         }
-        $terbaik = fn ($n) => $grup[$n] ? min(array_column($grup[$n], 'skor')) : INF;
+        $terbaik = fn($n) => $grup[$n] ? min(array_column($grup[$n], 'skor')) : INF;
         $b1 = $terbaik(1);
         $b2 = $terbaik(2);
         $grup[1] = array_slice($grup[1], 0, 5);
         // jalan kaki total sebuah opsi; kalau angkot langsung terbaik menyuruh jalan jauh (>= 600 m), opsi pindah
         // yang jalan kakinya jauh lebih sedikit tetap ditampilkan walau lebih lama
-        $jalan = fn ($o) => array_sum(array_map(fn ($e) => $e['d1'] + $e['d2'], $o['leg']));
-        $jalanB1 = $grup[1] ? $jalan(array_reduce($grup[1], fn ($c, $o) => $c === null || $o['skor'] < $c['skor'] ? $o : $c)) : 0;
-        $grup[2] = array_slice(array_values(array_filter($grup[2],
-            fn ($o) => $o['skor'] <= $b1 + 10 || ($jalanB1 >= 600 && $jalan($o) <= 0.6 * $jalanB1))), 0, 5);
-        $grup[3] = array_slice(array_values(array_filter($grup[3],
-            fn ($o) => (!$grup[1] && !$grup[2]) || $o['skor'] <= min($b1, $b2) - 5)), 0, 3);
+        $jalan = fn($o) => array_sum(array_map(fn($e) => $e['d1'] + $e['d2'], $o['leg']));
+        $jalanB1 = $grup[1] ? $jalan(array_reduce($grup[1], fn($c, $o) => $c === null || $o['skor'] < $c['skor'] ? $o : $c)) : 0;
+        $grup[2] = array_slice(array_values(array_filter(
+            $grup[2],
+            fn($o) => $o['skor'] <= $b1 + 10 || ($jalanB1 >= 600 && $jalan($o) <= 0.6 * $jalanB1)
+        )), 0, 5);
+        $grup[3] = array_slice(array_values(array_filter(
+            $grup[3],
+            fn($o) => (!$grup[1] && !$grup[2]) || $o['skor'] <= min($b1, $b2) - 5
+        )), 0, 3);
         // opsi paling cepat (menit asli) selalu ikut tampil walau jalan kakinya jauh, biar pengguna bisa memilih
         if ($opsi) {
-            $cepat = array_reduce($opsi, fn ($c, $o) => $c === null || $o['menit'] < $c['menit'] ? $o : $c);
+            $cepat = array_reduce($opsi, fn($c, $o) => $c === null || $o['menit'] < $c['menit'] ? $o : $c);
             $n = count($cepat['leg']);
             if (!in_array($cepat, $grup[$n], true)) {
                 $grup[$n][] = $cepat;
-                usort($grup[$n], fn ($x, $y) => $x['skor'] <=> $y['skor']);
+                usort($grup[$n], fn($x, $y) => $x['skor'] <=> $y['skor']);
             }
         }
 
@@ -419,9 +423,11 @@ class TrayekController extends Controller
         }
         $geom = [];
         if ($nilai) {
-            foreach (DB::select("SELECT v.k, ST_AsGeoJSON(ST_Transform(ST_LineSubstring(r.g, v.f1, v.f2), 4326), 6) AS gj
+            foreach (
+                DB::select("SELECT v.k, ST_AsGeoJSON(ST_Transform(ST_LineSubstring(r.g, v.f1, v.f2), 4326), 6) AS gj
                                  FROM (VALUES " . implode(',', $nilai) . ") v(k, rid, f1, f2)
-                                 JOIN naik.mv_rute_garis r ON r.rute_id = v.rid", $param) as $x) {
+                                 JOIN naik.mv_rute_garis r ON r.rute_id = v.rid", $param) as $x
+            ) {
                 $geom[$x->k] = json_decode($x->gj);
             }
         }
@@ -432,12 +438,14 @@ class TrayekController extends Controller
                 $titik['t' . $x->transfer_id] = json_decode($x->gj);
             }
         }
+        // tarif tiap trayek, yang kosong pakai tarif umum
         $tarifUmum = (int) DB::selectOne(self::TARIF_UMUM)->tarif;
         $tarif = [];
         foreach (DB::select('SELECT kode_trayek, tarif FROM naik.tarif_rute') as $x) {
             $tarif[$x->kode_trayek] = $x->tarif !== null ? (int) $x->tarif : $tarifUmum;
         }
 
+        // susun hasil buat frontend, dikelompokkan 1 / 2 / 3 angkot
         $keluaran = [1 => [], 2 => [], 3 => []];
         foreach ($grup as $n => $os) {
             foreach ($os as $i => $o) {
@@ -446,40 +454,63 @@ class TrayekController extends Controller
                 $pindah = [];
                 foreach ($leg as $j => $e) {
                     [$kode, $arah, $nama] = $g->infoRute($e['rute']);
-                    $legs[] = ['kode_trayek' => $kode, 'rute_id' => $e['rute'], 'arah' => $arah, 'nama_trayek' => $nama,
-                               'jarak_m' => (int) round($e['naik']), 'segmen' => $geom["$n-$i-$j"] ?? null];
+                    $legs[] = [
+                        'kode_trayek' => $kode,
+                        'rute_id' => $e['rute'],
+                        'arah' => $arah,
+                        'nama_trayek' => $nama,
+                        'jarak_m' => (int) round($e['naik']),
+                        'segmen' => $geom["$n-$i-$j"] ?? null
+                    ];
                     if ($j < count($leg) - 1) {
                         $pindah[] = ['titik' => $titik[$e['v']] ?? null, 'jalan_m' => (int) round($e['d2'] + $leg[$j + 1]['d1'])];
                     }
                 }
                 $x = [
                     'menit' => (int) round($o['menit']),
-                    'skor' => round($o['skor'], 1),   // bobot Dijkstra (jalan kaki x2), dipakai untuk urutan
+                    'skor' => round($o['skor'], 1),   // bobot dijkstra (jalan kaki x2), dipakai buat urutan
                     'jalan_ke_naik_m' => (int) round($leg[0]['d1']),
                     'jalan_dari_turun_m' => (int) round(end($leg)['d2']),
-                    'tarif' => array_sum(array_map(fn ($l) => $tarif[$l['kode_trayek']] ?? $tarifUmum, $legs)),
+                    'tarif' => array_sum(array_map(fn($l) => $tarif[$l['kode_trayek']] ?? $tarifUmum, $legs)),
                     'legs' => $legs,
                     'pindah' => $pindah,
                 ];
                 // field lama (dipakai tampilan sebelumnya) tetap ada untuk 1 & 2 angkot
                 if ($n === 1) {
-                    $x += ['rute_id' => $legs[0]['rute_id'], 'kode_trayek' => $legs[0]['kode_trayek'], 'arah' => $legs[0]['arah'],
-                           'nama_trayek' => $legs[0]['nama_trayek'], 'jarak_angkot_m' => $legs[0]['jarak_m'], 'segmen' => $legs[0]['segmen']];
+                    $x += [
+                        'rute_id' => $legs[0]['rute_id'],
+                        'kode_trayek' => $legs[0]['kode_trayek'],
+                        'arah' => $legs[0]['arah'],
+                        'nama_trayek' => $legs[0]['nama_trayek'],
+                        'jarak_angkot_m' => $legs[0]['jarak_m'],
+                        'segmen' => $legs[0]['segmen']
+                    ];
                 } else {
                     $x['jalan_pindah_m'] = array_sum(array_column($pindah, 'jalan_m'));
                 }
                 if ($n === 2) {
-                    $x += ['kode_1' => $legs[0]['kode_trayek'], 'arah_1' => $legs[0]['arah'], 'kode_2' => $legs[1]['kode_trayek'],
-                           'arah_2' => $legs[1]['arah'], 'jarak_angkot_1_m' => $legs[0]['jarak_m'], 'jarak_angkot_2_m' => $legs[1]['jarak_m'],
-                           'titik_transfer' => $pindah[0]['titik'], 'segmen_1' => $legs[0]['segmen'], 'segmen_2' => $legs[1]['segmen']];
+                    $x += [
+                        'kode_1' => $legs[0]['kode_trayek'],
+                        'arah_1' => $legs[0]['arah'],
+                        'kode_2' => $legs[1]['kode_trayek'],
+                        'arah_2' => $legs[1]['arah'],
+                        'jarak_angkot_1_m' => $legs[0]['jarak_m'],
+                        'jarak_angkot_2_m' => $legs[1]['jarak_m'],
+                        'titik_transfer' => $pindah[0]['titik'],
+                        'segmen_1' => $legs[0]['segmen'],
+                        'segmen_2' => $legs[1]['segmen']
+                    ];
                 }
                 $keluaran[$n][] = $x;
             }
         }
 
-        $lurus = DB::selectOne("SELECT ROUND(ST_Distance(ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography,
+        // jarak garis lurus asal ke tujuan (meter)
+        $lurus = DB::selectOne(
+            "SELECT ROUND(ST_Distance(ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography,
                                                          ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography)) AS m",
-            [$a[1], $a[0], $b[1], $b[0]]);
+            [$a[1], $a[0], $b[1], $b[0]]
+        );
 
         return response()->json([
             'asal' => ['lat' => $a[0], 'lon' => $a[1]],
@@ -499,9 +530,10 @@ class TrayekController extends Controller
         ]);
     }
 
-    /** Pencarian lama: langsung + 1x pindah dengan SQL (dipakai sebagai pembanding, ?metode=lama). */
+    // pencarian lama: langsung + 1x pindah pakai sql, cuma buat pembanding (?metode=lama)
     private function rekomendasiLama(Request $req): JsonResponse
     {
+        // ubah "lat,lon" jadi [lat, lon], null kalau formatnya salah
         $parse = function (?string $s) {
             $p = array_map('trim', explode(',', (string) $s));
             return (count($p) === 2 && is_numeric($p[0]) && is_numeric($p[1])) ? [(float) $p[0], (float) $p[1]] : null;
@@ -598,8 +630,17 @@ class TrayekController extends Controller
                 }
             }
             $o->tarif = $o->tarif !== null ? (int) $o->tarif : null;
-            foreach (['jalan_ke_naik_m', 'jalan_dari_turun_m', 'jalan_pindah_m', 'jarak_angkot_m',
-                      'jarak_angkot_1_m', 'jarak_angkot_2_m', 'menit'] as $f) {
+            foreach (
+                [
+                    'jalan_ke_naik_m',
+                    'jalan_dari_turun_m',
+                    'jalan_pindah_m',
+                    'jarak_angkot_m',
+                    'jarak_angkot_1_m',
+                    'jarak_angkot_2_m',
+                    'menit'
+                ] as $f
+            ) {
                 if (isset($o->$f)) {
                     $o->$f = (int) $o->$f;
                 }
@@ -608,13 +649,16 @@ class TrayekController extends Controller
 
         // kalau sudah ada angkot langsung, opsi pindah hanya ditampilkan bila waktunya bersaing (selisih <= 5 menit)
         if ($langsung) {
-            $tercepat = min(array_map(fn ($o) => $o->menit, $langsung));
-            $transfer = array_values(array_filter($transfer, fn ($o) => $o->menit <= $tercepat + 5));
+            $tercepat = min(array_map(fn($o) => $o->menit, $langsung));
+            $transfer = array_values(array_filter($transfer, fn($o) => $o->menit <= $tercepat + 5));
         }
 
-        $lurus = DB::selectOne("SELECT ROUND(ST_Distance(ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography,
+        // jarak garis lurus asal ke tujuan (meter)
+        $lurus = DB::selectOne(
+            "SELECT ROUND(ST_Distance(ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography,
                                                          ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography)) AS m",
-            [$a[1], $a[0], $b[1], $b[0]]);
+            [$a[1], $a[0], $b[1], $b[0]]
+        );
 
         return response()->json([
             'asal' => ['lat' => $a[0], 'lon' => $a[1]],

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Validator;
 
 class RekomendasiKoridorController extends Controller
 {
+    // kategori poi yang boleh dipakai buat filter
     private const ALLOWED_KATEGORI = [
         'kuliner',
         'wisata',
@@ -23,12 +24,10 @@ class RekomendasiKoridorController extends Controller
         protected RekomendasiSpasialService $spasialService
     ) {}
 
-    /**
-     * GET /api/rekomendasi/koridor/{kode}?radius=300&kategori=kuliner&limit=30
-     * Rekomendasi POI di sepanjang koridor trayek angkot.
-     */
+    // GET /api/rekomendasi/koridor/{kode}?radius=300&kategori=kuliner&limit=30
     public function index(Request $request, string $kode): JsonResponse
     {
+        // cari trayeknya
         $trayek = $this->spasialService->findTrayek($kode);
 
         if (!$trayek) {
@@ -39,6 +38,7 @@ class RekomendasiKoridorController extends Controller
             ], 404);
         }
 
+        // radius 50 sampai 1000 m, limit 1 sampai 100, semuanya boleh kosong
         $validator = Validator::make($request->query(), [
             'radius' => 'nullable|integer|min:50|max:1000',
             'limit' => 'nullable|integer|min:1|max:100',
@@ -53,11 +53,13 @@ class RekomendasiKoridorController extends Controller
             ], 422);
         }
 
+        // kalau ga dikirim: radius 300 m, limit 30
         $radius = (int) $request->query('radius', 300);
         $limit = (int) $request->query('limit', 30);
         $kategori = $request->query('kategori');
         $ruteId = $request->query('rute_id') !== null ? (int) $request->query('rute_id') : null;
 
+        // query spasialnya ada di service, controller cuma nerusin parameter
         $poi = $this->spasialService->getKoridorPoi(
             $trayek->kode_trayek,
             $radius,

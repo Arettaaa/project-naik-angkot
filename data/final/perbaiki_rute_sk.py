@@ -1,26 +1,10 @@
-#!/usr/bin/env python3
-"""PERBAIKAN RUTE SESUAI SK (master plan Pemkot / Perumda Pasar Pakuan Jaya, 14 Maret 2017)
-
-Beberapa ruas jalan yang disebut di SK belum dilewati geometri data final karena ruasnya
-belum ada di jaringan jalan saat rute dibangun. Script ini:
-  1. mengunduh ruas yang hilang langsung dari OpenStreetMap (api.openstreetmap.org, tanpa API key),
-  2. merutekan ulang potongan rute di sekitarnya lewat ruas tersebut sesuai urutan SK
-     (arah jalan satu arah tetap dihormati),
-  3. memperbarui trayek_angkot_FINAL.geojson, kepadatan_trayek_FINAL.geojson, dan laporan_FINAL.csv,
-  4. menyimpan cek_perbaikan_sk.geojson (potongan lama vs baru) untuk dicek di QGIS.
-
-Perbaikan yang terdaftar:
-  * Trayek 30 Berangkat: "... Jl. Raya Pajajaran – Jl. Kumbang – Jl. Lodaya – Jl. Raya Pajajaran ..."
-    (lewat sisi SV IPB / Jl. Kumbang). Di data lama rute ini lurus di Jl. Raya Pajajaran.
-
-Cara pakai (butuh internet, tanpa library tambahan; matplotlib opsional untuk gambar cek):
-    cd data/final
-    python perbaiki_rute_sk.py              # unduh dari OSM lalu perbaiki
-    python perbaiki_rute_sk.py --cek        # hanya hitung & simpan cek, file data tidak diubah
-    python perbaiki_rute_sk.py --osm way.json   # pakai hasil unduhan OSM yang sudah ada (JSON API 0.6 "full")
-Setelah itu jalankan lagi muat_final_qgis.py lalu buat_skema_rute_v4.py di QGIS.
-Versi data sebelum perbaikan tetap ada di riwayat git.
-"""
+# perbaiki rute sesuai sk pemkot (14 maret 2017)
+# ada jalan yang disebut di sk tapi belum dilewati rute di data final
+#   1. unduh ruas yang hilang dari openstreetmap (api.openstreetmap.org, tanpa api key)
+#   2. rute di sekitarnya digambar ulang lewat ruas itu sesuai urutan sk (jalan satu arah tetap dihormati)
+#   3. update trayek_angkot_FINAL.geojson, kepadatan_trayek_FINAL.geojson, laporan_FINAL.csv
+#   4. simpan cek_perbaikan_sk.geojson (potongan lama vs baru) buat dicek di qgis
+# yang diperbaiki: trayek 30 berangkat harus lewat jl. kumbang (sisi sv ipb), di data lama rutenya lurus di jl. raya pajajaran
 import argparse
 import csv
 import heapq
@@ -37,6 +21,7 @@ LAPORAN = os.path.join(SINI, "laporan_FINAL.csv")
 OSM_CSV = os.path.join(SINI, "..", "osm_jalan.csv")
 CEK = os.path.join(SINI, "cek_perbaikan_sk.geojson")
 
+# daftar rute yang mau diperbaiki: rute, ruas osm yang harus dilewati (urut), dan area unduhnya
 PERBAIKAN = [
     dict(
         kode="Trayek 30",
@@ -49,11 +34,12 @@ PERBAIKAN = [
         catatan="Jl. Kumbang ditambahkan sesuai SK (ruas OSM 902617408) - lewat sisi SV IPB",
     ),
 ]
+# jenis jalan lokal, di sini boleh melawan arah kalau terpaksa
 LOKAL = {"tertiary", "secondary", "residential", "unclassified", "living_street", "service", "tertiary_link"}
 
 
+# jarak dua titik (lon, lat) dalam meter, pakai rumus haversine
 def jarak(a, b):
-    """meter antara (lon, lat)"""
     r = math.pi / 180
     dl = (b[1] - a[1]) * r
     dg = (b[0] - a[0]) * r
@@ -69,7 +55,7 @@ def panjang(cs):
     return sum(jarak(a, b) for a, b in zip(cs, cs[1:]))
 
 
-# ---------------- jaringan jalan ----------------
+# graf jaringan jalan (dari data kepadatan) buat cari jalur
 class Jaringan:
     def __init__(self, kep, oneway):
         self.kep = kep
@@ -107,13 +93,14 @@ class Jaringan:
                         best, bd = n, d
         return best
 
+    # koordinat rute dicocokkan ke simpul jaringan yang sama (beda presisi beberapa cm)
     def tempel(self, c, maks=1.5):
-        """koordinat rute -> simpul jaringan yang sama (beda presisi beberapa cm)"""
         k = kunci(c)
         if k in self.keluar:
             return k
         return self.terdekat(k, maks) or k
 
+    # jalur terpendek dari s ke t (maksimal 8 km), jarak dalam meter
     def dijkstra(self, s, t, abaikan_lokal=False):
         dist = {s: 0.0}
         asal = {}
@@ -155,6 +142,7 @@ class Jaringan:
         return e[1] if e else None
 
 
+# unduh satu ruas jalan osm (way) beserta titiknya
 def unduh_way(osm_id):
     url = f"https://api.openstreetmap.org/api/0.6/way/{osm_id}/full.json"
     req = urllib.request.Request(url, headers={"User-Agent": "NAIK-angkot-bogor/1.0 (proyek SIG)"})
@@ -166,6 +154,7 @@ JALAN_MOBIL = {"trunk", "trunk_link", "primary", "primary_link", "secondary", "s
                "tertiary_link", "unclassified", "residential", "living_street"}
 
 
+# unduh semua jalan di dalam kotak bbox dari osm
 def unduh_bbox(b):
     url = "https://api.openstreetmap.org/api/0.6/map.json?bbox=%.5f,%.5f,%.5f,%.5f" % b
     req = urllib.request.Request(url, headers={"User-Agent": "NAIK-angkot-bogor/1.0 (proyek SIG)"})
@@ -173,6 +162,7 @@ def unduh_bbox(b):
         return json.load(r)
 
 
+# ambil koordinat dan tag satu way dari hasil unduhan
 def baca_way(data, osm_id):
     node = {e["id"]: (e["lon"], e["lat"]) for e in data["elements"] if e["type"] == "node"}
     for e in data["elements"]:
@@ -181,7 +171,6 @@ def baca_way(data, osm_id):
     raise SystemExit(f"Way {osm_id} tidak ada di data OSM")
 
 
-# ---------------- utama ----------------
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--osm", nargs="*", default=[], help="file JSON OSM API 0.6 (full) yang sudah diunduh")
@@ -304,9 +293,11 @@ def main():
                 jalur += p[1:]
             return jalur
 
+        # jalur yang balik ke simpul sebelumnya (a-b-a) dianggap putar balik
         def putar_balik(j):
             return j is not None and any(j[i] == j[i + 2] for i in range(len(j) - 2))
 
+        # coba patuh arah jalan dulu, kalau gagal baru boleh lawan arah di jalan lokal
         jalur = rute(False)
         mode = "ok"
         if jalur is None or putar_balik(jalur):
@@ -318,6 +309,7 @@ def main():
         if jalur is None:
             raise SystemExit(f"Tidak ada jalur untuk {pb['kode']} {pb['arah']} lewat {pb['lewat']}")
         lama = cs[mulai:akhir + 1]
+        # kalau jalur baru muter lebih dari 1,5 km dari yang lama, batalkan
         if panjang(jalur) > panjang(lama) + 1500:
             raise SystemExit(f"Jalur baru terlalu memutar ({panjang(jalur):.0f} m vs {panjang(lama):.0f} m), dibatalkan")
         nama = []
@@ -337,14 +329,14 @@ def main():
         if args.cek:
             continue
 
-        # ---- tulis ke trayek ----
+        # tulis ke trayek
         f["geometry"]["coordinates"] = [list(c) for c in baru]
         p = f["properties"]
         p["panjang_m"] = round(panjang(baru), 1)
         p["status"] = mode
         p["catatan"] = "; ".join(x for x in (p.get("catatan") or "", pb["catatan"]) if x)
 
-        # ---- kepadatan: keanggotaan trayek per ruas dihitung ulang untuk trayek ini ----
+        # kepadatan: keanggotaan trayek per ruas dihitung ulang untuk trayek ini
         sisi_semua = set()
         for x in tr["features"]:
             if x["properties"]["kode_trayek"] == pb["kode"]:
@@ -372,7 +364,7 @@ def main():
                                                         trayek=pb["kode"], kepadatan="rendah", panjang_m=round(jarak(a, b), 1))))
             ada.add(frozenset((a, b)))
 
-        # ---- laporan ----
+        # laporan
         with open(LAPORAN, encoding="utf-8-sig") as fh:
             baris = list(csv.DictReader(fh))
         for r in baris:
@@ -397,7 +389,7 @@ def main():
         print("Mode --cek: data tidak diubah.")
         return
 
-    # kelas kepadatan dihitung ulang, ruas tanpa trayek dibuang
+    # kelas kepadatan dihitung ulang (1 rendah, 2-3 sedang, 4+ tinggi), ruas tanpa trayek dibuang
     fit = []
     for x in kep["features"]:
         daftar = [t for t in x["properties"]["trayek"].split(", ") if t]
@@ -412,6 +404,7 @@ def main():
     json.dump(kep, open(KEPADATAN, "w", encoding="utf-8"), ensure_ascii=False)
     print("Selesai. Jalankan lagi muat_final_qgis.py lalu buat_skema_rute_v4.py di QGIS.")
 
+# gambar cek lama vs baru (opsional)
 def gambar(cek):
     try:  # gambar cek (opsional, butuh matplotlib)
         import matplotlib

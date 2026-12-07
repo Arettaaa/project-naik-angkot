@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
-"""SAMBUNG GARIS LURUS DI RUTE KE JALAN OSM
-
-Trayek lama (AK) diambil dari titik GPS. Di beberapa tempat titiknya jarang / jalannya belum ada di
-jaringan ruas, jadi rute di peta jadi garis lurus memotong rumah & sawah:
-  * 02 lama & 03 lama: Jl. Gunung Batu (±0,9 km)
-  * 21 lama          : Jl. Raya Tajur sampai Ciawi (±5 km)
-  * 09 lama          : sedikit di sekitar Jl. Kumbang (±0,2 km)
-
-Script ini mencari otomatis semua potongan rute (trayek mana pun) yang tidak menempel ke ruas jalan,
-mengunduh jalan di sekitarnya dari OpenStreetMap (api.openstreetmap.org, tanpa API key), lalu merutekan
-ulang potongan itu lewat jalan sungguhan dengan mengikuti titik GPS aslinya. Hasil yang terlalu memutar
-atau melenceng jauh dari titik GPS ditolak (rute lama dibiarkan).
-
-Yang diperbarui: trayek_angkot_FINAL.geojson, kepadatan_trayek_FINAL.geojson (ruas baru ikut dihitung).
-File cek: cek_sambung_garis.geojson (potongan lama vs baru) untuk dilihat di QGIS.
-
-Cara pakai (butuh internet, tanpa library tambahan):
-    cd data/final
-    python sambung_garis_lurus.py --cek     # unduh + hitung + simpan file cek, data TIDAK diubah
-    python sambung_garis_lurus.py           # tulis ke data
-Unduhan OSM disimpan di folder osm_unduhan/ (tidak perlu di-commit), jadi run kedua tidak mengunduh lagi.
-Aman dijalankan ulang: kalau sudah tersambung, tidak ada yang diubah.
-Setelah itu jalankan muat_final_qgis.py lalu buat_skema_rute_v4.py di QGIS.
-"""
+# sambung garis lurus di rute ke jalan osm
 import argparse
 import csv
 import heapq
@@ -42,6 +19,7 @@ CEK = os.path.join(SINI, "cek_sambung_garis.geojson")
 CACHE = os.path.join(SINI, "osm_unduhan")
 UA = {"User-Agent": "NAIK-angkot-bogor/1.0 (proyek SIG)"}
 
+# batas-batas yang dipakai buat cari dan menerima potongan
 MIN_SISI = 25     # m: sisi rute tanpa ruas jalan yang lebih pendek dari ini cuma beda presisi, diabaikan
 MIN_POTONG = 50   # m: potongan yang diperbaiki minimal sepanjang ini
 PAD = 0.0025      # derajat (±280 m) di sekitar potongan yang diunduh dari OSM
@@ -59,9 +37,8 @@ FAKTOR = {"trunk": 1.0, "primary": 1.0, "secondary": 1.0, "tertiary": 1.05, "unc
           "residential": 1.4, "living_street": 2.0}
 
 
-# ---------------- OSM ----------------
+# unduh jalan di kotak bbox (w, s, e, n) dari osm, kalau isinya kebanyakan kotaknya dibagi empat
 def unduh_bbox(b, tingkat=0):
-    """JSON API 0.6 /map untuk bbox (w, s, e, n). Kalau isinya kebanyakan, kotak dibagi empat."""
     url = "https://api.openstreetmap.org/api/0.6/map.json?bbox=%.5f,%.5f,%.5f,%.5f" % b
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=90) as r:
@@ -79,6 +56,7 @@ def unduh_bbox(b, tingkat=0):
     return list(hasil.values())
 
 
+# pakai cache kalau kotak ini pernah diunduh, kalau belum unduh lalu simpan
 def ambil_bbox(b):
     os.makedirs(CACHE, exist_ok=True)
     nama = os.path.join(CACHE, "bbox_%.4f_%.4f_%.4f_%.4f.json" % b)
@@ -95,6 +73,7 @@ def ambil_bbox(b):
     return simpul + jalan
 
 
+# kotak unduhan di sekeliling dua titik, ditambah PAD
 def kotak_untuk(a, b):
     w = math.floor((min(a[0], b[0]) - PAD) * 1e4) / 1e4
     s = math.floor((min(a[1], b[1]) - PAD) * 1e4) / 1e4
@@ -103,6 +82,7 @@ def kotak_untuk(a, b):
     return (w, s, e, n)
 
 
+# kotak yang tumpang tindih digabung biar unduhan ga dobel
 def gabung_kotak(kotak):
     kotak = sorted(set(kotak))
     berubah = True
@@ -122,8 +102,8 @@ def gabung_kotak(kotak):
     return kotak
 
 
+# masukkan semua jalan mobil dari osm ke jaringan (sisi yang sudah ada tidak diubah)
 def tambah_jalan_osm(J, elements):
-    """masukkan semua jalan mobil dari OSM ke jaringan (sisi yang sudah ada tidak diubah)"""
     node = {e["id"]: (e["lon"], e["lat"]) for e in elements if e["type"] == "node"}
     n_baru = 0
     for e in elements:
@@ -150,11 +130,12 @@ def tambah_jalan_osm(J, elements):
     return n_baru
 
 
-# ---------------- geometri ----------------
+# derajat ke meter, relatif ke titik ref
 def ke_meter(p, ref):
     return ((p[0] - ref[0]) * 111320 * math.cos(math.radians(ref[1])), (p[1] - ref[1]) * 110574)
 
 
+# jarak titik p ke garis cs (meter)
 def jarak_ke_garis(p, cs):
     best = 1e18
     for a, b in zip(cs, cs[1:]):
@@ -167,10 +148,10 @@ def jarak_ke_garis(p, cs):
     return best
 
 
+# seberapa jauh jalur baru dari garis lama, diukur tiap 50 m di garis lama
+# hasil: rasio terhadap batas (<= 1 berarti wajar) dan jarak terjauh (m)
+# batas tiap sisi: SIMPANG_MAKS atau 35% panjang sisi (jalan asli boleh melengkung dari garis lurus)
 def melenceng(lama, jalur):
-    """seberapa jauh jalur baru dari garis lama, diukur tiap 50 m di garis lama.
-    Hasil: rasio terhadap batas (<= 1 berarti wajar) dan jarak terjauh (m).
-    Batas tiap sisi lama: SIMPANG_MAKS atau 35% panjang sisi itu (jalan asli boleh melengkung dari garis lurus)."""
     rasio, maks = 0.0, 0.0
     for a, b in zip(lama, lama[1:]):
         L = jarak(a, b)
@@ -184,8 +165,8 @@ def melenceng(lama, jalur):
     return rasio, maks
 
 
+# hapus "ekor" a-b-a (masuk sebentar ke titik gps lalu balik lagi)
 def buang_ekor(j):
-    """hapus 'ekor' a-b-a (masuk sebentar ke titik GPS lalu balik lagi)"""
     berubah = True
     while berubah:
         berubah = False
@@ -201,7 +182,7 @@ def buang_ekor(j):
     return out
 
 
-# ---------------- perutean ----------------
+# pencari jalur: dijkstra dengan biaya jarak x faktor jenis jalan
 class Perute:
     def __init__(self, J):
         self.J = J
@@ -213,8 +194,8 @@ class Perute:
                     if FAKTOR.get(hw.replace("_link", ""), 1.4) < FAKTOR.get(self.kelas.get(n, "living_street"), 2):
                         self.kelas[n] = hw.replace("_link", "")
 
+    # titik gps ke simpul jaringan terdekat, lebih memilih jalan besar
     def tempel_gps(self, p, maks=60):
-        """titik GPS -> simpul jaringan terdekat, lebih memilih jalan besar"""
         best, bd = None, 1e18
         gx, gy = int(p[0] * 2000), int(p[1] * 2000)
         for dx in (-2, -1, 0, 1, 2):
@@ -228,6 +209,7 @@ class Perute:
                         best, bd = n, skor
         return best
 
+    # biaya satu sisi: jarak x faktor jenis jalan, jalan yang disebut warga dibuat lebih murah
     def biaya(self, d, oid, harap):
         nama, hw = self.J.info.get(oid, ("", "residential"))
         f = FAKTOR.get(hw.replace("_link", ""), 1.4)
@@ -235,6 +217,7 @@ class Perute:
             f *= 0.75
         return d * f
 
+    # dijkstra biasa, kalau lawan_lokal=True boleh melawan arah di jalan lokal
     def dijkstra(self, s, t, harap, lawan_lokal=False):
         J = self.J
         dist, asal, q = {s: 0.0}, {}, [(0.0, s)]
@@ -261,6 +244,7 @@ class Perute:
             j.append(asal[j[-1]])
         return j[::-1]
 
+    # rutekan lewat urutan titik, jalurnya disambung, lalu ekornya dibuang
     def lewat(self, titik, harap, lawan_lokal):
         jalur = [titik[0]]
         for a, b in zip(titik, titik[1:]):
@@ -273,8 +257,8 @@ class Perute:
         return buang_ekor(jalur)
 
 
+# cari sisi rute yang ga ada di jaringan, hasilnya potongan [i0, i1] (titik i0 sampai i1+1)
 def cari_potongan(J, cs):
-    """indeks sisi rute yang tidak ada di jaringan -> potongan [i0, i1] (titik i0 .. i1+1)"""
     bolong = [i for i, (a, b) in enumerate(zip(cs, cs[1:]))
               if a != b and J.osm_sisi(a, b) is None and jarak(a, b) >= MIN_SISI]
     potong = []
@@ -286,6 +270,7 @@ def cari_potongan(J, cs):
     return [(i0, i1) for i0, i1 in potong if panjang(cs[i0:i1 + 2]) >= MIN_POTONG]
 
 
+# daftar nama jalan yang dilewati jalur, nama kembar berurutan digabung
 def nama_jalan(J, jalur):
     nama = []
     for a, b in zip(jalur, jalur[1:]):
@@ -295,7 +280,6 @@ def nama_jalan(J, jalur):
     return nama
 
 
-# ---------------- utama ----------------
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cek", action="store_true", help="hanya hitung & simpan file cek, data tidak diubah")
